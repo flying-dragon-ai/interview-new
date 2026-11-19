@@ -185,3 +185,7 @@ tripo-out/
 autoresearch.*
 # 会话 worktree 容器（autoresearch/<session-id>/）
 autoresearch/
+
+# 支付宝密钥文件（含应用私钥，绝不入库）
+*.docx
+面试模拟器密钥.docx
