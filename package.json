@@ -18,7 +18,8 @@
     "pay:probe": "node scripts/pay-probe.mjs",
     "verify": "npm run check:secrets && npm run typecheck && npm run test && npm run build && npm run check:bundle",
     "test:e2e": "node scripts/e2e-api.mjs",
-    "test:e2e:onchain": "bash scripts/e2e-onchain.sh"
+    "test:e2e:onchain": "bash scripts/e2e-onchain.sh",
+    "key:health": "node scripts/key-health.mjs"
   },
   "dependencies": {
     "@earendil-works/pi-ai": "^1.2.0",
