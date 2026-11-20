@@ -6,7 +6,7 @@
 
 ## 1. 角色与模型的对应关系
 
-| # | 角色 | 角色卡 id | 形象 id | 3D 模型 | 性别/年龄（美术设定） |
+| # | 角色（角色卡名） | 形象 id | 形象名 | 3D 模型 | 性别/年龄（美术设定） |
 |---|---|---|---|---|---|
 | # | 角色（角色卡名） | 形象 id | 形象名 | 3D 模型 | 性别/年龄（美术设定） |
 |---|---|---|---|---|---|
@@ -34,6 +34,25 @@
   （`autoSelectPanel`）。
 - 13 份模型覆盖全部可能出场组合，形象与音色都不重复（`validateSelection` / `validatePanelSelection` 守这条）。
 
+
+## 1.5 选择卡片里的模型（面试官 / 群面伙伴）
+
+配置页 `components/SetupForm.tsx` 的两处卡片直接显示角色模型：
+
+| 位置 | 卡片 | 数据来源 | 模型解析 |
+|---|---|---|---|
+| 结构化单面 | 选择面试官（6 张） | `data/interviewers.ts` | `modelIdForInterviewer()` |
+| 无领导小组讨论 | 群面伙伴（3 张，可「换一批」） | `generateCandidates()` | `modelIdForRoleCard()` |
+
+- 卡片里是**缩略图**：`public/avatars/3d/thumbs/<模型 id>.png`，透明底 320×400 @2x，
+  由 `scripts/gen-avatar-thumbs.mjs` 从 GLB 渲染（取帧页 `public/avatars/3d/thumb.html`）。
+  主应用不加载 three，选择页零 WebGL 开销。
+- 卡片右上角 `3D` 按钮打开检视台弹窗（iframe `viewer.html?id=<模型 id>`），可拖动旋转、看待机动画。
+- 形象 id 与模型 id 同源：`preset_id === 模型 id`。面试官卡的 `avatar` 字段已对齐成真实 preset
+  （此前是 `product_legend_01` 这类悬空 id，而 `interviewerToRoleCard()` 会把它直接当 preset 用）。
+- 候选人形象取 5 个与面试官不重叠的 preset（`consultant_01 / brand_01 / ops_01 / expert_01 / hr_01`），
+  每场挑 3 个不重复。
+- 守这条的测试：`tests/avatar-3d-cards.test.ts`。
 ## 2. 资产规格
 
 | 项 | 值 |
@@ -71,6 +90,11 @@ node scripts/gen-avatar-models.mjs --manifest
 #    截图（headless Chrome）：存 docs/screenshots/
 node scripts/shoot-avatar-models.mjs
 node scripts/shoot-avatar-models.mjs --id host_01 --out docs/screenshots/avatar-3d-host.png
+
+# 5. 选择卡片用的缩略图（透明底 PNG，产物入库）
+node scripts/gen-avatar-thumbs.mjs              # 13 个角色，已存在则跳过
+node scripts/gen-avatar-thumbs.mjs --force      # 全量重拍
+node scripts/gen-avatar-thumbs.mjs --id host_01 # 单个角色
 ```
 
 **成本**：生成 0.5 credits/次 + 绑骨 0.5 credits/次 = **1 credit/角色**。

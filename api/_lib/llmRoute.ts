@@ -156,7 +156,7 @@ function sanitizeCard(raw: Payload): RoleCard | null {
       rate: finiteNumber(voice.rate) ?? 1,
       emotion_default: EMOTIONS.includes(String(voice.emotion_default)) ? String(voice.emotion_default) : 'neutral',
     },
-    avatar: { preset_id: 'candidate_01', emotion_set: ['neutral'] },
+    avatar: { preset_id: 'consultant_01', emotion_set: ['neutral'] },
     behavior: {
       speak_probability: finiteNumber(behavior.speak_probability) ?? 0.7,
       interrupt_probability: finiteNumber(behavior.interrupt_probability) ?? 0.3,

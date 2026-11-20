@@ -370,8 +370,11 @@ const CANDIDATE_VOICES = [
   STEPFUN_VOICE_IDS.voice_04,
 ];
 
-/** 候选人形象（与 12 张角色卡解耦，按岗位行业挑 3 个不同形象） */
-const CANDIDATE_AVATARS = ['candidate_01', 'candidate_02', 'candidate_03', 'candidate_04', 'candidate_05'];
+/**
+ * 候选人形象：5 个真实 AvatarPreset（与 6 位面试官的形象不重叠），每场挑 3 个不同形象。
+ * preset_id 同时就是 3D 模型 id（见 data/avatarModelMap.ts），选择卡片据此显示模型缩略图。
+ */
+const CANDIDATE_AVATARS = ['consultant_01', 'brand_01', 'ops_01', 'expert_01', 'hr_01'];
 
 function seededRandom(seed: number): () => number {
   let s = Math.abs(Math.floor(seed)) % 2147483647;
