@@ -114,24 +114,24 @@ test('listModels：GET {baseUrl}/models，带 Bearer，去重排序', async () =
     );
   }) as unknown as typeof fetch;
 
-  const result = await listModels({ baseUrl: 'https://api.moonshot.cn/v1/', apiKey: 'sk-test' }, { fetchImpl });
+  const result = await listModels({ baseUrl: 'https://api.moonshot.cn/v1/', apiKey: 'test-key' }, { fetchImpl });
   assert.equal(result.ok, true);
   assert.deepEqual(result.models, ['kimi-k2', 'kimi-k3']);
   assert.equal(result.provider, 'moonshot');
   assert.equal(result.keySource, 'draft');
   assert.equal(calls[0].url, 'https://api.moonshot.cn/v1/models');
-  assert.equal(calls[0].auth, 'Bearer sk-test');
+  assert.equal(calls[0].auth, 'Bearer test-key');
 });
 
 test('listModels：认 models[].name 与裸数组两种形状', async () => {
   const named = await listModels(
-    { baseUrl: 'https://api.example.com/v1', apiKey: 'k' },
+    { baseUrl: 'https://api.example.com/v1', apiKey: 'test-key' },
     { fetchImpl: (async () => new Response(JSON.stringify({ models: [{ name: 'x-1' }, { name: 'x-2' }] }), { status: 200 })) as unknown as typeof fetch }
   );
   assert.deepEqual(named.models, ['x-1', 'x-2']);
 
   const bare = await listModels(
-    { baseUrl: 'https://api.example.com/v1', apiKey: 'k' },
+    { baseUrl: 'https://api.example.com/v1', apiKey: 'test-key' },
     { fetchImpl: (async () => new Response(JSON.stringify(['m1', 'm2']), { status: 200 })) as unknown as typeof fetch }
   );
   assert.deepEqual(bare.models, ['m1', 'm2']);
@@ -145,7 +145,7 @@ test('listModels：缺 key / 401 / 非 JSON / 空列表都如实报错', async (
   assert.match(noKey.error ?? '', /Key/i);
 
   const unauthorized = await listModels(
-    { baseUrl: 'https://api.example.com/v1', apiKey: 'k' },
+    { baseUrl: 'https://api.example.com/v1', apiKey: 'test-key' },
     { fetchImpl: (async () => new Response('invalid api key', { status: 401 })) as unknown as typeof fetch }
   );
   assert.equal(unauthorized.ok, false);
@@ -153,14 +153,14 @@ test('listModels：缺 key / 401 / 非 JSON / 空列表都如实报错', async (
   assert.match(unauthorized.error ?? '', /invalid api key/);
 
   const notJson = await listModels(
-    { baseUrl: 'https://api.example.com/v1', apiKey: 'k' },
+    { baseUrl: 'https://api.example.com/v1', apiKey: 'test-key' },
     { fetchImpl: (async () => new Response('<html>nope</html>', { status: 200 })) as unknown as typeof fetch }
   );
   assert.equal(notJson.ok, false);
   assert.match(notJson.error ?? '', /JSON/);
 
   const empty = await listModels(
-    { baseUrl: 'https://api.example.com/v1', apiKey: 'k' },
+    { baseUrl: 'https://api.example.com/v1', apiKey: 'test-key' },
     { fetchImpl: (async () => new Response('{"data":[]}', { status: 200 })) as unknown as typeof fetch }
   );
   assert.equal(empty.ok, false);
@@ -180,7 +180,7 @@ test('listModels：SSRF —— 明文 http / 内网 / 带账号密码全部拒�
     'https://192.168.1.10/v1',
     'https://user:pass@api.example.com/v1',
   ]) {
-    const result = await listModels({ baseUrl, apiKey: 'k' }, { fetchImpl });
+    const result = await listModels({ baseUrl, apiKey: 'test-key' }, { fetchImpl });
     assert.equal(result.ok, false, `${baseUrl} 应被拒绝`);
   }
 });
@@ -188,7 +188,7 @@ test('listModels：SSRF —— 明文 http / 内网 / 带账号密码全部拒�
 test('listModels：缺省 baseUrl 时回落到厂商默认端点', async () => {
   let requested = '';
   const result = await listModels(
-    { provider: 'deepseek', apiKey: 'k' },
+    { provider: 'deepseek', apiKey: 'test-key' },
     {
       fetchImpl: (async (url: string) => {
         requested = url;
@@ -210,12 +210,12 @@ test('POST /api/settings?action=list-models：草稿 key 可用，不写盘', as
   }) as unknown as typeof fetch;
   try {
     const res = mockRes();
-    await settingsHandler(mockReq({ baseUrl: 'https://api.deepseek.com/v1', apiKey: 'sk-draft' }), res);
+    await settingsHandler(mockReq({ baseUrl: 'https://api.deepseek.com/v1', apiKey: 'test-key' }), res);
     assert.equal(res.statusCode, 200);
     assert.equal(res.body.ok, true);
     assert.deepEqual(res.body.models, ['deepseek-chat', 'deepseek-reasoner']);
-    assert.equal(authHeader, 'Bearer sk-draft');
-    assert.equal(JSON.stringify(res.body).includes('sk-draft'), false, '响应里不许回显 key');
+    assert.equal(authHeader, 'Bearer test-key');
+    assert.equal(JSON.stringify(res.body).includes('test-key'), false, '响应里不许回显 key');
   } finally {
     globalThis.fetch = original;
   }
@@ -224,7 +224,7 @@ test('POST /api/settings?action=list-models：草稿 key 可用，不写盘', as
 test('POST /api/settings?action=list-models：公网来源必须鉴权', async () => {
   const res = mockRes();
   await settingsHandler(
-    mockReq({ baseUrl: 'https://api.deepseek.com/v1', apiKey: 'sk-x' }, { socket: { remoteAddress: '8.8.8.8' } }),
+    mockReq({ baseUrl: 'https://api.deepseek.com/v1', apiKey: 'test-key' }, { socket: { remoteAddress: '8.8.8.8' } }),
     res
   );
   assert.equal(res.statusCode, 403);
@@ -238,7 +238,7 @@ test('POST /api/settings?action=list-models：Vercel 只读环境仍可导入（
   process.env.VERCEL = '1';
   try {
     const res = mockRes();
-    await settingsHandler(mockReq({ baseUrl: 'https://api.moonshot.cn/v1', apiKey: 'sk-x' }), res);
+    await settingsHandler(mockReq({ baseUrl: 'https://api.moonshot.cn/v1', apiKey: 'test-key' }), res);
     assert.equal(res.statusCode, 200, '只读环境不该 501');
     assert.equal(res.body.ok, true);
   } finally {

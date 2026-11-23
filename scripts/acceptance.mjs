@@ -108,20 +108,20 @@ await asyncCheck('list_models_core', async () => {
       headers: { 'content-type': 'application/json' },
     });
   };
-  const result = await mod.listModels({ baseUrl: 'https://api.moonshot.cn/v1/', apiKey: 'sk-test' }, { fetchImpl: fakeFetch });
+  const result = await mod.listModels({ baseUrl: 'https://api.moonshot.cn/v1/', apiKey: 'test-key' }, { fetchImpl: fakeFetch });
   need(result.ok, `导入失败：${result.error}`);
   need(result.models.length === 2, `未去重：${result.models.join(',')}`);
   need(result.models[0] === 'kimi-k2' && result.models[1] === 'kimi-k3', `未排序：${result.models.join(',')}`);
   need(calls[0].target === 'https://api.moonshot.cn/v1/models', `请求地址错误：${calls[0].target}`);
-  need(calls[0].auth === 'Bearer sk-test', '未带 Bearer key');
+  need(calls[0].auth === 'Bearer test-key', '未带 Bearer key');
 
   const noKey = await mod.listModels({ baseUrl: 'https://api.moonshot.cn/v1' }, { fetchImpl: fakeFetch });
   need(noKey.ok === false && /key/i.test(noKey.error ?? ''), '缺 key 未拒绝');
 
-  const bad = await mod.listModels({ baseUrl: 'https://api.moonshot.cn/v1', apiKey: 'k' }, { fetchImpl: async () => new Response('nope', { status: 401 }) });
+  const bad = await mod.listModels({ baseUrl: 'https://api.moonshot.cn/v1', apiKey: 'test-key' }, { fetchImpl: async () => new Response('nope', { status: 401 }) });
   need(bad.ok === false && bad.status === 401, '上游 401 未如实上报');
 
-  const blocked = await mod.listModels({ baseUrl: 'http://127.0.0.1:8080/v1', apiKey: 'k' }, { fetchImpl: fakeFetch });
+  const blocked = await mod.listModels({ baseUrl: 'http://127.0.0.1:8080/v1', apiKey: 'test-key' }, { fetchImpl: fakeFetch });
   need(blocked.ok === false, '内网地址未拦截');
   return 'GET /models 解析/去重/鉴权/SSRF 拦截均通过';
 });
@@ -152,7 +152,7 @@ await asyncCheck('list_models_endpoint', async () => {
     new Response(JSON.stringify({ data: [{ id: 'deepseek-chat' }, { id: 'deepseek-reasoner' }] }), { status: 200 });
   try {
     const ok = res();
-    await handler(req({ baseUrl: 'https://api.deepseek.com/v1', apiKey: 'sk-x' }), ok);
+    await handler(req({ baseUrl: 'https://api.deepseek.com/v1', apiKey: 'test-key' }), ok);
     need(ok.statusCode === 200, `HTTP ${ok.statusCode}`);
     need(ok.body?.ok === true, `ok=${ok.body?.ok} ${ok.body?.error ?? ''}`);
     need(Array.isArray(ok.body.models) && ok.body.models.includes('deepseek-chat'), '未返回模型列表');
@@ -160,14 +160,14 @@ await asyncCheck('list_models_endpoint', async () => {
     const readonly = res();
     process.env.VERCEL = '1';
     try {
-      await handler(req({ baseUrl: 'https://api.deepseek.com/v1', apiKey: 'sk-x' }), readonly);
+      await handler(req({ baseUrl: 'https://api.deepseek.com/v1', apiKey: 'test-key' }), readonly);
     } finally {
       delete process.env.VERCEL;
     }
     need(readonly.statusCode === 200 && readonly.body?.ok === true, 'Vercel 只读环境下导入模型应仍可用（纯读）');
 
     const pub = res();
-    await handler({ ...req({ baseUrl: 'https://api.deepseek.com/v1', apiKey: 'sk-x' }), socket: { remoteAddress: '8.8.8.8' } }, pub);
+    await handler({ ...req({ baseUrl: 'https://api.deepseek.com/v1', apiKey: 'test-key' }), socket: { remoteAddress: '8.8.8.8' } }, pub);
     need(pub.statusCode === 403, '公网来源未鉴权即可探测');
   } finally {
     globalThis.fetch = original;
