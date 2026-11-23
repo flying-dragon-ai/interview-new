@@ -19,9 +19,13 @@ export default async function handler(request: VercelRequest, response: VercelRe
     });
   }
   const issued = issueToken('realtime');
+  // Vercel 等 serverless 部署跑不了 WebSocket upgrade：凭证照发，但显式声明 ws 不可用，
+  // 前端据此直接降级，不用先连一次失败再退避（那是每次进房都要付的 400ms + 重试）。
+  const ws = process.env.VERCEL ? 'unavailable' : 'proxy';
   return response.status(200).json({
     ...issued,
     endpoint: STEPFUN_CONFIG.realtime.endpoint,
     model: STEPFUN_CONFIG.realtime.model,
+    ws,
   });
 }

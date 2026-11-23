@@ -7,6 +7,7 @@ import {
   isRuntimeConfigWritable,
   saveRuntimeConfig,
 } from './_lib/runtimeConfig.ts';
+import { listModels } from './_lib/llmModels.ts';
 
 /**
  * /api/settings —— 服务端密钥配置（页面填写，不碰 .env.local）
@@ -83,59 +84,22 @@ function authorize(request: VercelRequest): { ok: boolean; reason?: string } {
   return { ok: false, reason: '未设置 SETTINGS_ADMIN_TOKEN 时只允许本机 / 内网地址访问设置接口' };
 }
 
-/** 探活：GET {baseUrl}/models，只验证 key 与端点可达，不产生 token 消耗 */
-async function testLlm(response: VercelResponse) {
-  const key = (process.env.DEEPSEEK_API_KEY ?? '').trim();
-  if (!key) {
-    return response.status(200).json({ ok: false, error: 'DEEPSEEK_API_KEY 未配置' });
-  }
-  const baseUrl = ((process.env.DEEPSEEK_BASE_URL ?? '').trim() || 'https://api.deepseek.com/v1')
-    .replace(/\/+$/, '')
-    .replace(/\/chat\/completions$/, '');
-  const model = (process.env.DEEPSEEK_MODEL ?? '').trim() || 'deepseek-chat';
-  const started = Date.now();
-  try {
-    const res = await fetch(`${baseUrl}/models`, {
-      headers: { Authorization: `Bearer ${key}` },
-      signal: AbortSignal.timeout(15_000),
-    });
-    const latencyMs = Date.now() - started;
-    const text = await res.text();
-    if (!res.ok) {
-      return response.status(200).json({
-        ok: false,
-        status: res.status,
-        latencyMs,
-        baseUrl,
-        model,
-        error: text.slice(0, 300) || `HTTP ${res.status}`,
-      });
-    }
-    let models: string[] = [];
-    try {
-      const parsed = JSON.parse(text) as { data?: { id?: string }[] };
-      models = (parsed.data ?? []).map((item) => item.id ?? '').filter(Boolean);
-    } catch {
-      // 非 JSON 响应也算连通（部分网关 /models 返回纯文本）
-    }
-    return response.status(200).json({
-      ok: true,
-      status: res.status,
-      latencyMs,
-      baseUrl,
-      model,
-      modelAvailable: models.length === 0 ? null : models.includes(model),
-      models: models.slice(0, 50),
-    });
-  } catch (error) {
-    return response.status(200).json({
-      ok: false,
-      latencyMs: Date.now() - started,
-      baseUrl,
-      model,
-      error: error instanceof Error ? error.message : String(error),
-    });
-  }
+/**
+ * 探活 / 导入模型共用一次上游请求（listModels）。
+ * 旧实现只认 env 里的 key，页面刚填的草稿 key 探不了；现在两者都走同一条路径：
+ * body 里的 baseUrl / apiKey 优先，缺省回落已保存配置与环境变量。
+ */
+function listModelsBody(request: VercelRequest): {
+  baseUrl?: string;
+  apiKey?: string;
+  provider?: string;
+} {
+  const body = jsonBody(request);
+  return {
+    baseUrl: typeof body.baseUrl === 'string' ? body.baseUrl : undefined,
+    apiKey: typeof body.apiKey === 'string' ? body.apiKey : undefined,
+    provider: typeof body.provider === 'string' ? body.provider : undefined,
+  };
 }
 
 export default async function handler(request: VercelRequest, response: VercelResponse) {
@@ -164,12 +128,28 @@ export default async function handler(request: VercelRequest, response: VercelRe
     if (!auth.ok) {
       return response.status(403).json({ error: 'FORBIDDEN', message: auth.reason });
     }
-    if (!writable.writable) {
-      return response.status(501).json({ error: 'READ_ONLY', message: writable.reason });
+    // 纯读动作：只发一次上游 GET /models，不写盘。
+    // 所以必须放在 501 只读判定之前 —— Vercel 上不能保存配置，但仍然可以「导入模型」看列表。
+    if (action === 'list-models' || action === 'test-llm') {
+      const result = await listModels(listModelsBody(request));
+      if (action === 'list-models') {
+        return response.status(200).json(result);
+      }
+      const model = (process.env.DEEPSEEK_MODEL ?? '').trim() || 'deepseek-chat';
+      return response.status(200).json({
+        ok: result.ok,
+        status: result.status,
+        latencyMs: result.latencyMs,
+        baseUrl: result.baseUrl,
+        model,
+        modelAvailable: result.models.length === 0 ? null : result.models.includes(model),
+        models: result.models.slice(0, 50),
+        error: result.error,
+      });
     }
 
-    if (action === 'test-llm') {
-      return await testLlm(response);
+    if (!writable.writable) {
+      return response.status(501).json({ error: 'READ_ONLY', message: writable.reason });
     }
 
     const body = jsonBody(request);

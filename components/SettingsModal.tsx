@@ -1,13 +1,19 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
+import {
   getSettings,
   saveSettings,
-  testLlm,
-  type LlmProbeResult,
+  importModels,
   type SettingsEntry,
   type SettingsField,
   type SettingsSnapshot,
 } from '../src/settings';
+import {
+  LLM_PROVIDERS,
+  detectLlmProviderId,
+  providerFallbackModels,
+  resolveLlmProvider,
+} from '../data/llmProviders';
 
 /**
  * 服务端密钥配置弹窗
@@ -56,8 +62,9 @@ const SettingsModal: React.FC<SettingsModalProps> = ({ open, onClose }) => {
   const [notice, setNotice] = useState<string | null>(null);
   const [token, setToken] = useState<string>(() => readStoredToken());
   const [tokenInput, setTokenInput] = useState('');
-  const [probing, setProbing] = useState(false);
-  const [probe, setProbe] = useState<LlmProbeResult | null>(null);
+  const [importing, setImporting] = useState(false);
+  const [importNote, setImportNote] = useState<{ tone: 'ok' | 'error'; text: string } | null>(null);
+  const [models, setModels] = useState<string[]>([]);
 
   const load = useCallback(
     async (withToken?: string) => {
@@ -70,6 +77,14 @@ const SettingsModal: React.FC<SettingsModalProps> = ({ open, onClose }) => {
           return;
         }
         setSnapshot(data);
+        // 模型下拉的候选：已保存的模型 + 该厂商的离线兜底（导入成功后再覆盖成真实列表）
+        const savedModel = data.entries.DEEPSEEK_MODEL?.preview?.trim() ?? '';
+        const savedProvider =
+          data.entries.LLM_PROVIDER?.preview?.trim() ||
+          detectLlmProviderId(data.entries.DEEPSEEK_BASE_URL?.preview ?? '');
+        setModels(
+          [...new Set([savedModel, ...providerFallbackModels(savedProvider)].filter(Boolean))]
+        );
         if (data.groups.length > 0 && !data.groups.some((group) => group.id === activeGroupId)) {
           setActiveGroupId(data.groups[0].id);
         }
@@ -88,7 +103,7 @@ const SettingsModal: React.FC<SettingsModalProps> = ({ open, onClose }) => {
     if (!open) return;
     setDrafts({});
     setNotice(null);
-    setProbe(null);
+    setImportNote(null);
     void load();
   }, [open, load]);
 
@@ -98,6 +113,18 @@ const SettingsModal: React.FC<SettingsModalProps> = ({ open, onClose }) => {
   );
 
   const dirtyKeys = useMemo(() => Object.keys(drafts), [drafts]);
+
+  /** 草稿优先，其次已保存值（非密钥项的 preview 就是原值） */
+  const valueOf = (key: string) => drafts[key] ?? snapshot?.entries[key]?.preview ?? '';
+  const providerId =
+    valueOf('LLM_PROVIDER') || (valueOf('DEEPSEEK_BASE_URL') ? detectLlmProviderId(valueOf('DEEPSEEK_BASE_URL')) : '');
+  const currentModel = valueOf('DEEPSEEK_MODEL');
+  const activeProvider = resolveLlmProvider(providerId);
+  const modelOptions = useMemo(() => {
+    const list = [...models];
+    if (currentModel && !list.includes(currentModel)) list.unshift(currentModel);
+    return list;
+  }, [models, currentModel]);
 
   if (!open) return null;
 
@@ -151,15 +178,43 @@ const SettingsModal: React.FC<SettingsModalProps> = ({ open, onClose }) => {
     await load(value);
   };
 
-  const handleProbe = async () => {
-    setProbing(true);
-    setProbe(null);
+  /** 换厂商：自动填 base URL + 该厂商的兜底模型，清掉上一家的导入结果 */
+  const handleProviderChange = (id: string) => {
+    setDraft('LLM_PROVIDER', id);
+    const picked = resolveLlmProvider(id);
+    if (picked?.baseUrl) setDraft('DEEPSEEK_BASE_URL', picked.baseUrl);
+    setModels(picked?.models ?? []);
+    setImportNote(null);
+  };
+
+  /**
+   * 导入模型：把草稿 baseUrl / key 交给服务端打一次厂商 GET /models。
+   * 不保存也能用 —— 先看清这家到底有哪些模型，再决定存不存。
+   */
+  const handleImportModels = async () => {
+    setImporting(true);
+    setImportNote(null);
     try {
-      setProbe(await testLlm(token));
+      const result = await importModels(
+        {
+          baseUrl: drafts.DEEPSEEK_BASE_URL || snapshot?.entries.DEEPSEEK_BASE_URL?.preview || undefined,
+          apiKey: drafts.DEEPSEEK_API_KEY || undefined,
+          provider: providerId || undefined,
+        },
+        token
+      );
+      const list = result.models.length > 0 ? result.models : result.fallbackModels;
+      setModels(list);
+      if (result.ok) {
+        setImportNote({ tone: 'ok', text: `导入 ${result.models.length} 个模型 · ${result.latencyMs}ms` });
+        if (list.length > 0 && !list.includes(currentModel)) setDraft('DEEPSEEK_MODEL', list[0]);
+      } else {
+        setImportNote({ tone: 'error', text: result.error ?? '导入失败' });
+      }
     } catch (err: unknown) {
-      setProbe({ ok: false, error: err instanceof Error ? err.message : String(err) });
+      setImportNote({ tone: 'error', text: err instanceof Error ? err.message : String(err) });
     } finally {
-      setProbing(false);
+      setImporting(false);
     }
   };
 
@@ -317,42 +372,106 @@ const SettingsModal: React.FC<SettingsModalProps> = ({ open, onClose }) => {
               {activeGroup && (
                 <>
                   <p className="text-xs text-muted leading-relaxed">{activeGroup.description}</p>
-                  {activeGroup.fields.map(renderField)}
-
-                  {activeGroup.id === 'llm' && (
-                    <div className="pt-1">
-                      <button
-                        type="button"
-                        onClick={handleProbe}
-                        disabled={probing}
-                        className="glass-btn text-xs px-3 py-1.5 disabled:opacity-50"
-                      >
-                        {probing ? '探测中…' : '测试 LLM 连接'}
-                      </button>
-                      {probe && (
-                        <div
-                          className={`mt-2 text-xs px-3 py-2 rounded-xl ${
-                            probe.ok ? 'badge-success' : 'badge-danger'
-                          }`}
-                        >
-                          {probe.ok ? (
-                            <>
-                              连通 · {probe.latencyMs}ms · {probe.baseUrl}
-                              {probe.modelAvailable === false && (
-                                <span className="block text-warning mt-1">
-                                  端点可达，但模型 {probe.model} 不在返回列表里
-                                </span>
-                              )}
-                            </>
-                          ) : (
-                            <>
-                              {probe.error ?? '探测失败'}
-                              {probe.status ? `（HTTP ${probe.status}）` : ''}
-                            </>
-                          )}
+                  {activeGroup.id === 'llm' ? (
+                    <div className="space-y-3">
+                      <div className="space-y-1.5">
+                        <div className="flex items-center justify-between gap-2">
+                          <label className="text-xs text-ink flex items-center gap-2 min-w-0">
+                            <span>厂商</span>
+                            <code className="text-xs text-muted truncate">LLM_PROVIDER</code>
+                          </label>
+                          <span
+                            className={`glass-chip text-xs px-2 py-0.5 shrink-0 ${
+                              snapshot.entries.LLM_PROVIDER?.configured ? 'badge-success' : 'badge-warning'
+                            }`}
+                          >
+                            {sourceLabel(snapshot.entries.LLM_PROVIDER)}
+                          </span>
                         </div>
-                      )}
+                        <select
+                          className="glass-input w-full px-3 py-2 text-sm"
+                          value={providerId}
+                          onChange={(event) => handleProviderChange(event.target.value)}
+                        >
+                          <option value="">未选择</option>
+                          {LLM_PROVIDERS.map((provider) => (
+                            <option key={provider.id} value={provider.id}>
+                              {provider.label}
+                            </option>
+                          ))}
+                        </select>
+                        {activeProvider?.note && (
+                          <p className="text-xs text-muted leading-snug">{activeProvider.note}</p>
+                        )}
+                        {activeProvider?.keyUrl && (
+                          <a
+                            className="text-xs text-brand/80 underline"
+                            href={activeProvider.keyUrl}
+                            target="_blank"
+                            rel="noreferrer"
+                          >
+                            打开控制台申请 / 查看 Key
+                          </a>
+                        )}
+                      </div>
+
+                      {activeGroup.fields
+                        .filter((field) => field.key !== 'LLM_PROVIDER' && field.key !== 'DEEPSEEK_MODEL')
+                        .map(renderField)}
+
+                      <div className="space-y-1.5">
+                        <div className="flex items-center justify-between gap-2">
+                          <label className="text-xs text-ink flex items-center gap-2 min-w-0">
+                            <span>模型</span>
+                            <code className="text-xs text-muted truncate">DEEPSEEK_MODEL</code>
+                          </label>
+                          <span
+                            className={`glass-chip text-xs px-2 py-0.5 shrink-0 ${
+                              currentModel ? 'badge-success' : 'badge-warning'
+                            }`}
+                          >
+                            {currentModel || '未选择'}
+                          </span>
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <select
+                            className="glass-input flex-1 px-3 py-2 text-sm font-mono"
+                            value={currentModel}
+                            onChange={(event) => setDraft('DEEPSEEK_MODEL', event.target.value)}
+                          >
+                            <option value="">未选择</option>
+                            {modelOptions.map((id) => (
+                              <option key={id} value={id}>
+                                {id}
+                              </option>
+                            ))}
+                          </select>
+                          <button
+                            type="button"
+                            onClick={handleImportModels}
+                            disabled={importing}
+                            className="glass-btn text-xs px-3 py-2 shrink-0 disabled:opacity-50"
+                          >
+                            {importing ? '导入中…' : '导入模型'}
+                          </button>
+                        </div>
+                        {importNote ? (
+                          <p
+                            className={`text-xs leading-snug ${
+                              importNote.tone === 'ok' ? 'text-brand/80' : 'text-warning'
+                            }`}
+                          >
+                            {importNote.text}
+                          </p>
+                        ) : (
+                          <p className="text-xs text-muted leading-snug">
+                            先填 Key 再点「导入模型」，列表来自厂商 GET /models；没保存也能试
+                          </p>
+                        )}
+                      </div>
                     </div>
+                  ) : (
+                    activeGroup.fields.map(renderField)
                   )}
                 </>
               )}

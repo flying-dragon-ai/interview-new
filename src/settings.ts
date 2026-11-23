@@ -107,3 +107,41 @@ export async function testLlm(token?: string): Promise<LlmProbeResult> {
   if (!data) throw new Error(`探活失败（HTTP ${res.status}）`);
   return data;
 }
+
+/** 导入模型结果（服务端 GET {baseUrl}/models 的归一化输出） */
+export interface ImportModelsResult {
+  ok: boolean;
+  baseUrl: string;
+  provider: string;
+  models: string[];
+  /** 离线兜底候选（导入失败时仍可展示） */
+  fallbackModels: string[];
+  status?: number;
+  latencyMs: number;
+  keySource: 'draft' | 'env' | 'none';
+  error?: string;
+}
+
+/**
+ * 导入模型：把页面上的草稿 baseUrl / key 交给服务端探一次 GET /models。
+ * 不落盘 —— 用户可以先看清列表再保存，也不会因为探测失败污染已保存配置。
+ */
+export async function importModels(
+  input: { baseUrl?: string; apiKey?: string; provider?: string },
+  token?: string
+): Promise<ImportModelsResult> {
+  const res = await fetch(`${API_BASE}/settings?action=list-models`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...authHeaders(token) },
+    body: JSON.stringify(input),
+  });
+  const data = await parseJson<ImportModelsResult & { message?: string }>(res);
+  if (!data) {
+    throw new Error(
+      res.status === 403
+        ? '没有权限探测模型列表（未设 SETTINGS_ADMIN_TOKEN 时只允许本机 / 内网）'
+        : `导入模型失败（HTTP ${res.status}）`
+    );
+  }
+  return data;
+}

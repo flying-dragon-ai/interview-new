@@ -1,6 +1,14 @@
 import React, { useState, useEffect, useRef } from 'react';
 import type { InterviewFormat } from '../types';
 import { MOBILE_HINTS, nextFacingMode, resolveDegradation, type DeviceState } from '../engine/deviceCheck';
+import {
+  MOBILE_HINTS,
+  nextFacingMode,
+  probeNetwork,
+  probeRealtime,
+  resolveDegradation,
+  type DeviceState,
+} from '../engine/deviceCheck';
 import { CONSENT_SUMMARY } from '../engine/privacy';
 
 /**
@@ -55,6 +63,9 @@ const DeviceCheck: React.FC<DeviceCheckProps> = ({ onReady, onBack, format = 'lg
   const [speakerStatus, setSpeakerStatus] = useState<CheckStatus>('pending');
   const [networkStatus, setNetworkStatus] = useState<CheckStatus>('pending');
   const [networkDetail, setNetworkDetail] = useState<string>('');
+  /** 实时语音链路可用性（POST /api/realtime-token 探测；进房前就知道能不能免按键） */
+  const [realtimeStatus, setRealtimeStatus] = useState<CheckStatus>('pending');
+  const [realtimeDetail, setRealtimeDetail] = useState<string>('');
   // 摄像头默认关闭：未检测即视为跳过（纯语音模式），避免用户卡在「必须点一次摄像头」
   const [cameraEnabled, setCameraEnabled] = useState(false);
   const [facingMode, setFacingMode] = useState<'user' | 'environment'>('user');
@@ -75,23 +86,33 @@ const DeviceCheck: React.FC<DeviceCheckProps> = ({ onReady, onBack, format = 'lg
   const isMobile = forceMobile ?? /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
 
   // 网络检测
+  // 网络 + 实时语音能力检测
   useEffect(() => {
     const conn = getNetworkInfo();
     const detail = conn ? `${conn.effectiveType ?? conn.type ?? 'unknown'}${conn.saveData ? '（省流模式）' : ''}` : '无法读取';
     setNetworkDetail(detail);
-    const t0 = performance.now();
-    fetch('/api/avatars/presets', { method: 'GET' })
-      .then((res) => {
-        const ms = Math.round(performance.now() - t0);
-        networkLatencyRef.current = ms;
-        setNetworkStatus(res.ok ? 'passed' : 'failed');
-        setNetworkDetail(`${detail} · API 探测延迟 ${ms}ms`);
-      })
-      .catch(() => {
-        networkLatencyRef.current = null;
-        setNetworkStatus('failed');
-        setNetworkDetail(`${detail} · API 不可达（弱网降级纯语音）`);
-      });
+    let cancelled = false;
+    // 网络：打一个真实存在的轻量路由（路由表里的 /api/avatars/presets）
+    void probeNetwork().then((probe) => {
+      if (cancelled) return;
+      networkLatencyRef.current = probe.latencyMs;
+      setNetworkStatus(probe.ok ? 'passed' : 'failed');
+      setNetworkDetail(
+        probe.ok
+          ? `${detail} · API 探测延迟 ${probe.latencyMs ?? 0}ms`
+          : `${detail} · API 不可达（弱网降级纯语音）`
+      );
+    });
+    // 实时语音：服务端能不能签凭证 + 这台部署有没有 WS 代理。
+    // 提前探一次，进房后就不用先连一次失败再降级。
+    void probeRealtime().then((probe) => {
+      if (cancelled) return;
+      setRealtimeStatus(probe.available ? 'passed' : 'failed');
+      setRealtimeDetail(probe.reason ?? '');
+    });
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   // 横竖屏提示（移动端）
@@ -347,6 +368,14 @@ const DeviceCheck: React.FC<DeviceCheckProps> = ({ onReady, onBack, format = 'lg
             <div>
               <div className="font-semibold text-ink flex items-center gap-2">网络 {statusIcon(networkStatus)}</div>
               <div className="text-xs text-muted mt-1">{networkDetail || '检测连通性与 API 探测延迟'}</div>
+              {realtimeStatus === 'failed' && (
+                <div className="text-xs text-muted mt-1">
+                  实时语音不可用{realtimeDetail ? `：${realtimeDetail}` : ''} · 本场用按键说话
+                </div>
+              )}
+              {realtimeStatus === 'passed' && (
+                <div className="text-xs text-muted mt-1">实时语音链路可用（免按键，服务端代理已就绪）</div>
+              )}
               {networkStatus === 'failed' && <div className="text-xs text-warning mt-1">弱网将自动降级为纯语音/纯文字模式</div>}
             </div>
           </div>
@@ -422,6 +451,7 @@ const DeviceCheck: React.FC<DeviceCheckProps> = ({ onReady, onBack, format = 'lg
                 camera: cameraEnabled && cameraStatus === 'passed' ? 'ok' : 'skipped',
                 speaker: speakerStatus === 'passed' ? 'ok' : 'skipped',
                 network: networkStatus === 'failed' ? 'failed' : 'ok',
+                realtime: realtimeStatus === 'passed' ? 'ok' : realtimeStatus === 'failed' ? 'failed' : 'skipped',
                 micLevel,
                 networkLatencyMs: networkLatencyRef.current,
               };

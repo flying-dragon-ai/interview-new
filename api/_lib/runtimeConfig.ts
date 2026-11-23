@@ -36,19 +36,31 @@ export const CONFIG_GROUPS: ConfigGroup[] = [
   {
     id: 'llm',
     title: 'LLM 文本',
-    description: '所有 LLM 调用经服务端代理发出，key 只存在服务端，前端 bundle 永不持有。',
+    description:
+      '选厂商 → 填 Base URL 与 Key → 导入模型。key 只存服务端，前端 bundle 永不持有；temperature / max_tokens / reasoning 属于调参，只在环境变量里设。',
     fields: [
+      {
+        key: 'LLM_PROVIDER',
+        label: '厂商',
+        hint: '选厂商自动填 Base URL；换厂商后重新导入模型',
+      },
       {
         key: 'DEEPSEEK_API_KEY',
         label: 'API Key',
         secret: true,
-        hint: 'Moonshot / DeepSeek / 任意 OpenAI 兼容端点的 key',
+        hint: '厂商控制台签发的 key，只存服务端',
       },
-      { key: 'DEEPSEEK_BASE_URL', label: 'Base URL', placeholder: 'https://api.moonshot.cn/v1' },
-      { key: 'DEEPSEEK_MODEL', label: '模型', placeholder: 'kimi-k3' },
-      { key: 'DEEPSEEK_TEMPERATURE', label: 'temperature', placeholder: '1（Kimi 只接受 1）' },
-      { key: 'DEEPSEEK_MAX_TOKENS', label: 'max_tokens', placeholder: '32768' },
-      { key: 'DEEPSEEK_REASONING', label: 'reasoning', placeholder: 'low | medium | high' },
+      {
+        key: 'DEEPSEEK_BASE_URL',
+        label: 'Base URL',
+        placeholder: 'https://api.moonshot.cn/v1',
+        hint: 'OpenAI 兼容端点，填到 /v1 这一层',
+      },
+      {
+        key: 'DEEPSEEK_MODEL',
+        label: '模型',
+        placeholder: '点「导入模型」拉取真实列表',
+      },
     ],
   },
   {
@@ -233,7 +245,7 @@ export function getConfigEntries(options: { reveal: boolean }): Record<string, C
 
 /** 配置变更后清掉依赖它的进程内缓存（LLM provider、PG 连接池） */
 async function invalidateCaches(changed: string[]): Promise<void> {
-  if (changed.some((key) => key.startsWith('DEEPSEEK_'))) {
+  if (changed.some((key) => key.startsWith('DEEPSEEK_') || key === 'LLM_PROVIDER')) {
     try {
       const mod = await import('./llm.ts');
       mod.resetLlmRuntimeCache();

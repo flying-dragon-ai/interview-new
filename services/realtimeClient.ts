@@ -136,7 +136,16 @@ export class RealtimeClient {
       throw new RealtimeUnavailableError(`realtime-token 请求失败: ${err instanceof Error ? err.message : String(err)}`);
     }
     if (!res.ok) throw new RealtimeUnavailableError(`realtime-token HTTP ${res.status}`);
-    const cfg = (await res.json()) as { token: string; model: string };
+    const cfg = (await res.json()) as {
+      token: string;
+      model: string;
+      /** 服务端声明这台部署有没有 WS 代理（Vercel 等 serverless 为 unavailable） */
+      ws?: 'proxy' | 'unavailable';
+    };
+    // 凭证有效但本机没有 WS 代理：直接判不可用，别浪费两次建连 + 退避
+    if (cfg.ws === 'unavailable') {
+      throw new RealtimeUnavailableError('当前部署没有 WebSocket 代理（serverless 环境），实时语音不可用');
+    }
     const url = opts.wsUrl ?? defaultWsUrl(cfg.token);
     return new RealtimeClient({ ...opts, url, model: cfg.model });
   }

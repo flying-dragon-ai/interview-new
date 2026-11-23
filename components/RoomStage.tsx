@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import type { GameEvent, InterviewFormat, InterviewerCard, Message, RoleCard, SimulationState, VisualFeatureRow } from '../types';
 import { useSession } from '../src/session/useSession';
 import { buildRoomView } from '../engine/roomView';
-import type { InputMode } from '../engine/inputMode';
+import { effectiveInputMode, type InputMode } from '../engine/inputMode';
 import InterviewRoom from './InterviewRoom';
 
 /**
@@ -72,11 +72,27 @@ const RoomStage: React.FC<RoomStageProps> = ({
   }, [controller]);
 
   /**
-   * 语音输入主按钮（PRD 4. 输入方式降级链）
-   * realtime → 直接抢话；asr → 按键说话；webspeech → 浏览器识别；text → 打开文字输入
+   * 实时链路是否真的在跑。
+   * active = 耳会话已建好：此时麦克风是常开的，按键的语义只能是「抢话」，
+   * 不能再走 ASR —— startUserAsr 在实时链路下会直接 return，UI 会卡在 listening。
    */
+  const realtimeActive = snapshot.realtimeStatus === 'active';
+  /**
+   * 实际可用的输入模式。设备检测时选的 realtime 只是「期望」：
+   * 进房后 Realtime 建链失败（无 STEPFUN key / 无 WS 代理 / 断线重连耗尽）会置 fallback，
+   * 这里必须跟着降级，否则界面写着「免按键」而按下去什么都不会发生。
+   */
+  const mode = effectiveInputMode(inputMode, snapshot.realtimeStatus, {
+    asr: snapshot.caps ? snapshot.caps.inputMode === 'stepfun-asr' : true,
+    webSpeech: snapshot.caps?.hasWebSpeech ?? false,
+  });
+
   const handleVoiceInput = async () => {
-    if (inputMode === 'text') {
+    if (realtimeActive) {
+      controller.bargeIn();
+      return;
+    }
+    if (mode === 'text') {
       setTextInputOpen(true);
       return;
     }
@@ -111,7 +127,7 @@ const RoomStage: React.FC<RoomStageProps> = ({
     speakingCharId: snapshot.speakingCharId,
     thinking: snapshot.isGenerating && !snapshot.streamingText,
     streaming: Boolean(snapshot.streamingText),
-    inputMode,
+    inputMode: mode,
     degraded: snapshot.degraded ? degradedReason ?? '语音服务异常，已切换为文字输入' : degradedReason ?? null,
     muted: !snapshot.micOn,
     cameraOn: snapshot.cameraOn,

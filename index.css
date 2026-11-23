@@ -95,23 +95,12 @@
 .panel-tools{display:flex;align-items:center;flex-wrap:wrap;gap:12px;margin-bottom:20px;color:var(--color-muted)}.panel-match{margin-left:auto}
 .persona-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
 .persona-option{position:relative;display:flex;flex-direction:column;align-items:flex-start;text-align:left;gap:4px;border:1px solid var(--color-line);background:white;border-radius:10px;padding:18px;min-width:0}
-.persona-option[data-active=true]{border-color:var(--color-ink);background:#eeece7}.persona-option strong{font-size:16px}.persona-option>span:not(.persona-avatar):not(.persona-check):not(.persona-media),.persona-option small{font-size:12px;color:var(--color-muted)}
+.persona-option[data-active=true]{border-color:var(--color-ink);background:#eeece7}.persona-option strong{font-size:16px}.persona-option>span:not(.persona-avatar):not(.persona-check),.persona-option small{font-size:12px;color:var(--color-muted)}
 .persona-avatar{display:flex;width:36px;height:36px;align-items:center;justify-content:center;background:#deded4;border-radius:50%;margin-bottom:6px;font-size:15px}
 .persona-check{position:absolute;right:16px;top:16px;font-weight:600}.setup-errors{color:var(--color-danger);margin-top:16px}
-/* 选择卡片里的 3D 形象位：缩略图来自 scripts/gen-avatar-thumbs.mjs，点 3D 开检视台弹窗 */
+/* 选择卡片：形象位用姓名首字占位（3D 模型卡片已下线） */
 .persona-cell{position:relative;display:flex;min-width:0}
 .persona-cell>.persona-option{flex:1;width:100%}
-.persona-media{position:relative;display:flex;width:100%;aspect-ratio:4/5;align-items:flex-end;justify-content:center;overflow:hidden;border-radius:8px;margin-bottom:8px;background:radial-gradient(120% 90% at 50% 12%,#f7f6f1 0%,#e8e6de 68%,#dedcd3 100%)}
-.persona-media[data-empty=true]{align-items:center}
-.persona-thumb{display:block;width:100%;height:100%;object-fit:contain;object-position:center bottom;user-select:none}
-.persona-3d{position:absolute;right:10px;top:10px;z-index:2;display:inline-flex;align-items:center;justify-content:center;min-width:34px;height:26px;padding:0 8px;border-radius:999px;border:1px solid rgba(0,0,0,.16);background:rgba(255,255,255,.88);font-size:11px;font-weight:600;letter-spacing:.04em;color:var(--color-ink);cursor:pointer}
-.persona-3d:hover{background:#fff}
-.avatar3d-backdrop{position:fixed;inset:0;z-index:60;display:flex;align-items:center;justify-content:center;padding:16px;background:rgba(20,22,26,.55)}
-.avatar3d-modal{display:flex;flex-direction:column;gap:10px;width:min(94vw,560px);max-height:calc(100dvh - 32px);padding:14px;border-radius:14px;background:#fff}
-.avatar3d-head{display:flex;align-items:center;gap:10px}
-.avatar3d-head strong{font-size:15px}
-.avatar3d-hint{margin-right:auto;font-size:12px;color:var(--color-muted)}
-.avatar3d-frame{width:100%;height:min(70vh,560px);border:0;border-radius:10px;background:#14161a}
 /* Room: one calm conversation surface with an unboxed reference rail. */
 .product-app[data-page=DISCUSSING]{height:100dvh;display:flex;flex-direction:column;overflow:hidden}
 .home-control{padding:8px 20px;flex:none}.home-control button{font-size:13px;min-height:36px}

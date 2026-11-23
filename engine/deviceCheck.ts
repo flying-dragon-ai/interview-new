@@ -20,6 +20,11 @@ export interface DeviceState {
   micLevel: number;
   /** API 探测延迟（ms），null 表示未测 */
   networkLatencyMs: number | null;
+  /**
+   * 实时语音链路可用性（POST /api/realtime-token 探测）。
+   * 缺省/未探测 = 未知，按可用处理；failed 才降级。
+   */
+  realtime?: CheckStatus;
 }
 
 export const INITIAL_DEVICE_STATE: DeviceState = {
@@ -97,6 +102,19 @@ export function resolveDegradation(state: DeviceState): Degradation {
       reason: '网络较弱，已降级为按键说话',
     };
   }
+  // 麦克风/网络都好，但实时语音这条链路本身不可用：
+  // 服务端没配 STEPFUN_API_KEY（token 端点 503），或当前部署没有 WS 代理（serverless）。
+  // 这时不能选 realtime —— 选它等于进房后必然失败一次再降级。
+  if (state.realtime === 'failed') {
+    return {
+      voiceEnabled: true,
+      cameraEnabled: cameraOk,
+      visualScored: cameraOk,
+      inputMode: 'asr',
+      degraded: true,
+      reason: '实时语音不可用（服务端未配置 STEPFUN_API_KEY，或当前部署没有 WebSocket 代理），已降级为按键说话',
+    };
+  }
   return {
     voiceEnabled: true,
     cameraEnabled: cameraOk,
@@ -107,16 +125,83 @@ export function resolveDegradation(state: DeviceState): Degradation {
   };
 }
 
-/** 网络探测：连通性 + API 延迟 */
+/**
+ * 网络探测：连通性 + API 延迟。
+ *
+ * 目标必须是**真实存在的路由**。这里曾经打 `/api/health`，但全仓没有任何地方挂过这个
+ * 路径（生产健康检查是 `/healthz`，且不在 /api 路由表里）——于是每次探测都 404，
+ * 每个用户都被判成「网络不可用」→ inputMode 直接落到 webspeech，实时语音永远进不去。
+ * 现在打 `/api/avatars/presets`：GET、无鉴权、无外部依赖，是路由表里最轻的一个。
+ */
+export const NETWORK_PROBE_PATH = '/api/avatars/presets';
+
 export async function probeNetwork(
   fetcher: (url: string) => Promise<Response> = (url) => fetch(url, { method: 'GET' })
 ): Promise<{ ok: boolean; latencyMs: number | null }> {
   const started = Date.now();
   try {
-    const res = await fetcher('/api/health');
+    const res = await fetcher(NETWORK_PROBE_PATH);
     const latencyMs = Date.now() - started;
     return { ok: res.ok, latencyMs };
   } catch {
     return { ok: false, latencyMs: null };
+  }
+}
+
+export interface RealtimeProbe {
+  available: boolean;
+  /** proxy = 本机/ECS 有 WS 代理；unavailable = serverless 部署跑不了 upgrade */
+  ws: 'proxy' | 'unavailable' | 'unknown';
+  model?: string;
+  latencyMs: number | null;
+  reason?: string;
+}
+
+/**
+ * 实时语音能力探测：POST /api/realtime-token。
+ *
+ * 这是唯一能在进房前判断「这条链路到底能不能用」的办法：
+ * - 503 = 服务端没有 STEPFUN_API_KEY（前端拿到 fallback: 'push-to-talk'）
+ * - 200 + ws:'unavailable' = 凭证能签，但当前部署没有 WS 代理（Vercel 等 serverless）
+ * - 网络错误 = 当作不可用（进房后再试一次没有意义）
+ */
+export async function probeRealtime(
+  fetcher: (url: string, init?: RequestInit) => Promise<Response> = (url, init) => fetch(url, init)
+): Promise<RealtimeProbe> {
+  const started = Date.now();
+  try {
+    const res = await fetcher('/api/realtime-token', { method: 'POST' });
+    const latencyMs = Date.now() - started;
+    if (!res.ok) {
+      return {
+        available: false,
+        ws: 'unknown',
+        latencyMs,
+        reason: res.status === 503 ? '服务端未配置 STEPFUN_API_KEY' : `realtime-token HTTP ${res.status}`,
+      };
+    }
+    let payload: { ws?: 'proxy' | 'unavailable'; model?: string } = {};
+    try {
+      payload = (await res.json()) as typeof payload;
+    } catch {
+      // 非 JSON 也说明端点活着：按可用处理，真正的建链失败由客户端降级兜底
+    }
+    if (payload.ws === 'unavailable') {
+      return {
+        available: false,
+        ws: 'unavailable',
+        model: payload.model,
+        latencyMs,
+        reason: '当前部署没有 WebSocket 代理（serverless 环境）',
+      };
+    }
+    return { available: true, ws: payload.ws ?? 'unknown', model: payload.model, latencyMs };
+  } catch (error) {
+    return {
+      available: false,
+      ws: 'unknown',
+      latencyMs: null,
+      reason: error instanceof Error ? error.message : String(error),
+    };
   }
 }

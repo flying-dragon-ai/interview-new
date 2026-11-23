@@ -5,9 +5,6 @@ import { pickTopic } from '../data/topicBank';
 import { INTERVIEWERS, inferJobFamily, matchInterviewers } from '../data/interviewers';
 import { generateCandidates } from '../data/roleCards';
 import { validateSetup } from '../engine/setupValidation';
-import Avatar3dThumb from './Avatar3dThumb';
-import Avatar3dModal from './Avatar3dModal';
-import { modelIdForInterviewer, modelIdForRoleCard } from '../data/avatarModelMap';
 
 /** 练习配置：选择题型后进入设备检测；题目在房间审题阶段揭示。 */
 
@@ -37,7 +34,6 @@ const SetupForm: React.FC<SetupFormProps> = ({ onStart, initialFormat = 'lgd' })
   const [panelSize, setPanelSize] = useState<2 | 3>(2);
   const [selected, setSelected] = useState<string[]>([]);
   const [errors, setErrors] = useState<string[]>([]);
-  const [preview, setPreview] = useState<{ modelId: string; name: string } | null>(null);
   const [candidateSeed, setCandidateSeed] = useState(20261105);
 
   const jobFamily = useMemo(() => inferJobFamily(jobTitle), [jobTitle]);
@@ -135,18 +131,14 @@ const SetupForm: React.FC<SetupFormProps> = ({ onStart, initialFormat = 'lgd' })
             </div>
             <div className="persona-grid">
               {candidates.map((c) => {
-                const modelId = modelIdForRoleCard(c);
                 return (
                   <div key={c.id} className="persona-cell">
                     <div className="persona-option" data-active="false">
-                      <Avatar3dThumb modelId={modelId} name={c.name} />
+                      <span className="persona-avatar" aria-hidden="true">{c.name.slice(0, 1)}</span>
                       <strong>{c.name}</strong>
                       <span>{c.persona.traits.slice(0, 2).join(' · ')}</span>
                       <small>{c.background ? `${c.background.school} · ${c.background.major}` : c.industry}</small>
                     </div>
-                    {modelId && (
-                      <button type="button" className="persona-3d" onClick={() => setPreview({ modelId, name: c.name })} aria-label={`查看 ${c.name} 的 3D 模型`}>3D</button>
-                    )}
                   </div>
                 );
               })}
@@ -162,16 +154,12 @@ const SetupForm: React.FC<SetupFormProps> = ({ onStart, initialFormat = 'lgd' })
           ))}<button type="button" onClick={() => setSelected(matched.map((i) => i.id))} className="glass-btn panel-match">岗位匹配</button></div>
           <div className="persona-grid">{INTERVIEWERS.map((i) => {
             const active = effectiveInterviewers.some((x) => x.id === i.id);
-            const modelId = modelIdForInterviewer(i);
             return (
               <div key={i.id} className="persona-cell">
                 <button type="button" onClick={() => toggleInterviewer(i.id)} aria-pressed={active} data-active={active} className="persona-option">
-                  <Avatar3dThumb modelId={modelId} name={i.name} />
+                  <span className="persona-avatar" aria-hidden="true">{i.name.slice(0, 1)}</span>
                   <strong>{i.name}</strong><span>{i.title}</span><small>{i.archetype} · {i.yearsExperience} 年经验</small><span className="persona-check" aria-hidden="true">{active ? '✓' : ''}</span>
                 </button>
-                {modelId && (
-                  <button type="button" className="persona-3d" onClick={() => setPreview({ modelId, name: i.name })} aria-label={`查看 ${i.name} 的 3D 模型`}>3D</button>
-                )}
               </div>
             );
           })}</div>
@@ -179,7 +167,6 @@ const SetupForm: React.FC<SetupFormProps> = ({ onStart, initialFormat = 'lgd' })
       )}
       {errors.length > 0 && <ul className="setup-errors" role="alert">{errors.map((e) => <li key={e}>{e}</li>)}</ul>}
       <div className="setup-submit"><button type="button" onClick={handleStart} className="glass-btn-primary">进入面试房间 <span aria-hidden="true">↗</span></button></div>
-      {preview && <Avatar3dModal modelId={preview.modelId} name={preview.name} onClose={() => setPreview(null)} />}
     </div>
   );
 };
