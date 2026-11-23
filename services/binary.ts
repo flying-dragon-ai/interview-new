@@ -20,3 +20,12 @@ export function arrayBufferToBase64(buf: ArrayBuffer): string {
 export function int16ArrayToBase64(pcm: Int16Array): string {
   return bytesToBase64(new Uint8Array(pcm.buffer, pcm.byteOffset, pcm.byteLength));
 }
+
+/** base64 → Int16 PCM（回声抑制的能量判决用；奇数尾字节截掉） */
+export function base64ToInt16Array(base64: string): Int16Array {
+  if (!base64) return new Int16Array(0);
+  const binary = atob(base64);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i += 1) bytes[i] = binary.charCodeAt(i);
+  return new Int16Array(bytes.buffer, 0, bytes.length >> 1);
+}

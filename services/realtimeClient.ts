@@ -16,7 +16,8 @@
  * - 鉴权：浏览器不能设 WS 头 → 同源 /api/realtime 服务端代理（C9 前端 0 key）
  */
 
-import { int16ArrayToBase64 } from './binary.ts';
+import { base64ToInt16Array, int16ArrayToBase64 } from './binary.ts';
+import { EchoSuppressor, type EchoSuppressorOptions } from './echoSuppressor.ts';
 import { RealtimePlayback } from './realtimePlayback.ts';
 
 export interface RealtimeEvents {
@@ -58,6 +59,8 @@ export interface WsLike {
 
 export interface MicHandle {
   stop(): void;
+  /** 浏览器 AEC 是否真的生效（getSettings().echoCancellation；iOS 上常为 false） */
+  echoCancellation?: boolean;
 }
 
 export interface RealtimeClientOptions {
@@ -85,6 +88,20 @@ export interface RealtimeClientOptions {
   /** 初始建连失败后的快速重试延迟，默认 400ms（生产无 WS 端点时 ≤1s 降级，不拖常规退避） */
   initialRetryMs?: number;
   now?: () => number;
+  /**
+   * 全双工回声抑制（应用层 AEC 兜底）。缺省按默认阈值新建一个；
+   * 测试可注入带假时钟的实例。
+   */
+  echoSuppressor?: EchoSuppressor;
+  /** 同上，按阈值配置构造（不传实例时生效） */
+  echoOptions?: EchoSuppressorOptions;
+  /**
+   * 回声参考：此刻"房间里是否有 AI 在出声"。
+   * 缺省用本连接的播放器（duplex 单连接场景）；
+   * 多音色路由必须传 `() => router.isAIPlaying()` —— 耳会话自己不放音，
+   * 只用本连接播放器判断的话，回声抑制永远不会生效。
+   */
+  echoReference?: () => boolean;
 }
 
 /** 凭证不可用（503 / 网络失败）：上层据此退回按键说话 */
@@ -154,6 +171,10 @@ export class RealtimeClient {
   private readonly events: RealtimeEvents;
   private ws: WsLike | null = null;
   private mic: MicHandle | null = null;
+  /** 全双工回声抑制：AI 出声期间把残余回声挡在上行之外 */
+  private readonly echo: EchoSuppressor;
+  /** 浏览器 AEC 实际是否生效（null = 还没采过音） */
+  private micEchoCancellation: boolean | null = null;
   private readonly playback: RealtimePlayback;
   private muted = false;
   private disposed = false;
@@ -173,6 +194,7 @@ export class RealtimeClient {
     this.events = opts.events;
     this.channel = opts.channel ?? 'duplex';
     this.playback = (opts.playbackFactory ?? (() => new RealtimePlayback()))();
+    this.echo = opts.echoSuppressor ?? new EchoSuppressor(opts.echoOptions);
     // 播放队列排空 = 播报自然结束 → onPlaybackChange(false)（否则高亮/打断窗口永远不收敛）
     this.playback.setOnDrain?.(() => this.events.onPlaybackChange?.(false));
     this.opts = {
@@ -220,6 +242,7 @@ export class RealtimeClient {
   dispose(): void {
     this.disposed = true;
     this.stop();
+    this.echo.reset();
     this._state = 'closed';
     this.playback.dispose();
   }
@@ -278,6 +301,19 @@ export class RealtimeClient {
   /** 播放分析器（口型/灯光律动；无播放器/无 AudioContext 时回落 VoiceService 侧） */
   getPlaybackAnalyser(): AnalyserNode | null {
     return this.playback.getPlaybackAnalyser();
+  }
+
+  /**
+   * 浏览器 AEC 实际是否生效。
+   * false / null（还没采过音）= 只有应用层回声抑制在兜底，外放音量要收敛。
+   */
+  get echoCancellationActive(): boolean | null {
+    return this.micEchoCancellation;
+  }
+
+  /** 回声抑制计数（suppressed / doubleTalk / passed），诊断用 */
+  get echoStats(): Readonly<{ suppressed: number; doubleTalk: number; passed: number }> {
+    return this.echo.counters;
   }
 
   // ==================== 内部 ====================
@@ -464,8 +500,15 @@ export class RealtimeClient {
       const micFactory = this.opts.micFactory ?? defaultMicFactory;
       const handle = await micFactory((pcm16Base64) => {
         if (this.muted || this._state !== 'open') return;
+        // 全双工回声抑制：AI 正在出声时，麦克风收到的基本是自己的声音。
+        // 残余回声一旦上行，server_vad 会判成用户开口 → response.cancel → AI 打断自己。
+        // 判决为回声就整帧丢弃（服务端看到的是静音），真抢话（双讲）照旧放行。
+        const playing = this.opts.echoReference ? this.opts.echoReference() : this.playback.playing;
+        const verdict = this.echo.process(base64ToInt16Array(pcm16Base64), playing);
+        if (verdict === 'echo') return;
         this.sendJson({ type: 'input_audio_buffer.append', audio: pcm16Base64 });
       });
+      this.micEchoCancellation = handle.echoCancellation ?? null;
       // await 期间可能已 dispose()/stop()：此时没人会再调 stop() → 麦克风轨道会一直亮着
       if (this.disposed || this.intentionalClose) {
         try {
@@ -520,8 +563,21 @@ function defaultWsUrl(token: string): string {
  */
 async function defaultMicFactory(onFrame: (pcm16Base64: string) => void): Promise<MicHandle> {
   const stream = await navigator.mediaDevices.getUserMedia({
-    audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+    audio: {
+      // 全双工的前提：AEC 必须开。noiseSuppression / autoGainControl 一起开，
+      // 否则 AI 外放声音会被麦克风收回去，把 server_vad 骗成"用户开口"。
+      echoCancellation: true,
+      noiseSuppression: true,
+      autoGainControl: true,
+      channelCount: 1,
+    },
   });
+  // 约束只是"请求"：iOS Safari / 部分 WebView 会忽略 echoCancellation。
+  // 读回真实生效值，交给上层决定是否收紧应用层回声抑制。
+  const appliedAec = stream.getAudioTracks()[0]?.getSettings?.().echoCancellation;
+  if (appliedAec !== true) {
+    console.warn('[realtime] 浏览器未启用 echoCancellation，改用应用层回声抑制兜底');
+  }
   const ctx = new AudioContext();
   if (ctx.state === 'suspended') await ctx.resume();
   const source = ctx.createMediaStreamSource(stream);
@@ -554,6 +610,7 @@ async function defaultMicFactory(onFrame: (pcm16Base64: string) => void): Promis
   }
 
   return {
+    echoCancellation: appliedAec === true,
     stop() {
       try {
         if (worklet) {

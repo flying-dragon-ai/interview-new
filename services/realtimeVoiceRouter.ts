@@ -59,8 +59,12 @@ export class RealtimeVoiceRouter {
    * 预热是为了第一句台词不必再付一次握手延迟。
    */
   static async connect(opts: RealtimeVoiceRouterOptions): Promise<RealtimeVoiceRouter> {
+    let routerRef: RealtimeVoiceRouter | null = null;
     const ear = await opts.createClient({
       channel: 'ear',
+      // 耳会话自己不放音：回声参考必须来自「任一分嘴在播」。
+      // 只用本连接播放器判断的话，耳朵的播放器永远是 idle → 回声抑制永远不生效。
+      echoReference: () => routerRef?.isAIPlaying() ?? false,
       events: {
         onVadStart: () => opts.earEvents.onVadStart(),
         onVadStop: () => opts.earEvents.onVadStop(),
@@ -74,6 +78,7 @@ export class RealtimeVoiceRouter {
       },
     });
     const router = new RealtimeVoiceRouter(ear, opts);
+    routerRef = router;
     // 开口瞬间停掉所有嘴（早于 400ms 确认窗），与单连接 duplex 的停声时机对齐。
     // 测试注入的假客户端可能没有该方法，缺了只影响「确认窗之前」的停声，确认窗之后仍会 stopAll。
     if (typeof ear.setLocalBargeHandler === 'function') {

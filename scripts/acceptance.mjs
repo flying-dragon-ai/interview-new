@@ -279,6 +279,52 @@ sync('realtime_ws_signal', () => {
 });
 
 // ============================================================
+// 全双工回声消除（AI 的声音不能被自己的麦克风听见）
+// ============================================================
+await asyncCheck('echo_cancellation', async () => {
+  const mod = await import(url('../services/echoSuppressor.ts'));
+  need(typeof mod.EchoSuppressor === 'function', '缺 EchoSuppressor');
+  need(typeof mod.frameRms === 'function', '缺 frameRms');
+  const frame = (amp, len = 320) => {
+    const out = new Int16Array(len);
+    const v = Math.round(amp * 32767);
+    for (let i = 0; i < len; i += 1) out[i] = i % 2 === 0 ? v : -v;
+    return out;
+  };
+  let t = 0;
+  const sup = new mod.EchoSuppressor({ now: () => t, tailMs: 250, bootstrapFrames: 2 });
+  need(sup.process(frame(0.2), false) === 'pass', '未播放时应放行');
+  t = 1000;
+  need(sup.process(frame(0.02), true) === 'echo', 'bootstrap 帧应吞掉');
+  need(sup.process(frame(0.02), true) === 'echo', 'bootstrap 帧应吞掉');
+  need(sup.process(frame(0.02), true) === 'echo', '残余回声应吞掉');
+  need(sup.process(frame(0.6), true) === 'double-talk', '真人抢话应放行');
+  t = 1100;
+  need(sup.process(frame(0.02), false) === 'echo', '尾音窗内应继续吞');
+  t = 1400;
+  need(sup.process(frame(0.02), false) === 'pass', '尾音窗过后应放行');
+
+  // AEC 关闭（回声很大）时不能把回声当抢话，也不能让抢话彻底失效
+  let t2 = 0;
+  const loud = new mod.EchoSuppressor({ now: () => t2, bootstrapFrames: 2 });
+  t2 = 1000;
+  loud.process(frame(0.45), true);
+  loud.process(frame(0.45), true);
+  need(loud.process(frame(0.45), true) === 'echo', 'AEC 关闭时的满幅回声被误判成抢话');
+  need(loud.process(frame(0.9), true) === 'double-talk', 'AEC 关闭时抢话应仍然有效（门限封顶）');
+
+  const client = read('services/realtimeClient.ts');
+  need(/EchoSuppressor/.test(client), 'RealtimeClient 未接回声抑制');
+  need(/verdict === 'echo'/.test(client), '上行帧未按判决丢弃');
+  need(/echoCancellation: true/.test(client), '采集未请求 AEC');
+  need(/getSettings\?\.\(\)\.echoCancellation/.test(client), '未读回 AEC 真实生效值');
+  need(/echoCancellationActive/.test(client), '未暴露 AEC 生效状态');
+  const router = read('services/realtimeVoiceRouter.ts');
+  need(/echoReference/.test(router), '多音色路由未把「任一分嘴在播」作为回声参考（耳会话自己不放音）');
+  return '自适应底噪 + 双讲放行 + 尾音窗 + AEC 约束读回';
+});
+
+// ============================================================
 // 汇总
 // ============================================================
 const passed = checks.filter((c) => c.ok).length;

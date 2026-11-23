@@ -171,3 +171,9 @@ node scripts/acceptance.mjs     # voice_probe_routed / realtime_capability_probe
 4. AI 发言时按麦克风 → 立即停声（抢话），按钮**不进入** listening 态；
 5. 断开网络 3 秒再恢复 → 重连耗尽后 `realtimeStatus` 变 `fallback`，
    按钮标题变为「按键说话（StepFun ASR）」。
+
+## 5. 后续：全双工回声消除
+
+链路打通之后暴露的下一个问题是**回声自打断**：AI 的声音从扬声器回到麦克风，被
+`server_vad` 判成用户开口 → `response.cancel`。设计、参数与能力边界见
+`docs/voice-echo-cancellation.md`，回归在 `tests/echo-suppressor.test.ts`。
