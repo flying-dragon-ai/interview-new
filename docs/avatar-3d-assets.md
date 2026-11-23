@@ -35,24 +35,21 @@
 - 13 份模型覆盖全部可能出场组合，形象与音色都不重复（`validateSelection` / `validatePanelSelection` 守这条）。
 
 
-## 1.5 选择卡片里的模型（面试官 / 群面伙伴）
+## 1.5 选择卡片里的 3D 形象（已下线）
 
-配置页 `components/SetupForm.tsx` 的两处卡片直接显示角色模型：
+> **2026-11 下线**：文生 3D 的出图密度太低（13 个角色才凑齐一次、迭代一次要重跑整条
+> 产线），维护成本远大于收益。选择卡片不再显示模型缩略图，形象位回到姓名首字占位；
+> 卡片区本身（面试官 6 张、群面伙伴 3 张 + 「换一批」）保留。
+>
+> 已删除：`components/Avatar3dThumb.tsx`、`components/Avatar3dModal.tsx`、
+> `data/avatarModelMap.ts`、`public/avatars/3d/thumbs/`、`public/avatars/3d/thumb.html`、
+> `scripts/gen-avatar-thumbs.mjs` 与对应 CSS。
+>
+> 保留：`public/avatars/3d/*.glb`（38MB）与检视台 `public/avatars/3d/viewer.html`、
+> 生成产线（`scripts/gen-avatar-models.mjs`、`scripts/optimize-avatar-glb.mjs`、
+> `data/avatar3dCharacters.ts`、`data/avatarModels.ts`）——它们不参与主应用打包，
+> 需要重新上线卡片时直接用。回归护栏：`tests/avatar-3d-cards.test.ts`。
 
-| 位置 | 卡片 | 数据来源 | 模型解析 |
-|---|---|---|---|
-| 结构化单面 | 选择面试官（6 张） | `data/interviewers.ts` | `modelIdForInterviewer()` |
-| 无领导小组讨论 | 群面伙伴（3 张，可「换一批」） | `generateCandidates()` | `modelIdForRoleCard()` |
-
-- 卡片里是**缩略图**：`public/avatars/3d/thumbs/<模型 id>.png`，透明底 320×400 @2x，
-  由 `scripts/gen-avatar-thumbs.mjs` 从 GLB 渲染（取帧页 `public/avatars/3d/thumb.html`）。
-  主应用不加载 three，选择页零 WebGL 开销。
-- 卡片右上角 `3D` 按钮打开检视台弹窗（iframe `viewer.html?id=<模型 id>`），可拖动旋转、看待机动画。
-- 形象 id 与模型 id 同源：`preset_id === 模型 id`。面试官卡的 `avatar` 字段已对齐成真实 preset
-  （此前是 `product_legend_01` 这类悬空 id，而 `interviewerToRoleCard()` 会把它直接当 preset 用）。
-- 候选人形象取 5 个与面试官不重叠的 preset（`consultant_01 / brand_01 / ops_01 / expert_01 / hr_01`），
-  每场挑 3 个不重复。
-- 守这条的测试：`tests/avatar-3d-cards.test.ts`。
 ## 2. 资产规格
 
 | 项 | 值 |
@@ -91,10 +88,7 @@ node scripts/gen-avatar-models.mjs --manifest
 node scripts/shoot-avatar-models.mjs
 node scripts/shoot-avatar-models.mjs --id host_01 --out docs/screenshots/avatar-3d-host.png
 
-# 5. 选择卡片用的缩略图（透明底 PNG，产物入库）
-node scripts/gen-avatar-thumbs.mjs              # 13 个角色，已存在则跳过
-node scripts/gen-avatar-thumbs.mjs --force      # 全量重拍
-node scripts/gen-avatar-thumbs.mjs --id host_01 # 单个角色
+# 5. 选择卡片缩略图：已随 3D 卡片功能下线，脚本与产物都已删除（见 §1.5）
 ```
 
 **成本**：生成 0.5 credits/次 + 绑骨 0.5 credits/次 = **1 credit/角色**。
