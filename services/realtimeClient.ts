@@ -53,7 +53,7 @@ export interface WsLike {
   close(): void;
   onopen: (() => void) | null;
   onmessage: ((ev: { data: unknown }) => void) | null;
-  onclose: ((ev?: { code?: number }) => void) | null;
+  onclose: ((ev?: { code?: number; reason?: string }) => void) | null;
   onerror: ((ev?: unknown) => void) | null;
 }
 
@@ -353,7 +353,7 @@ export class RealtimeClient {
 
     ws.onmessage = (ev) => this.handleMessage(ev.data);
 
-    ws.onclose = () => {
+    ws.onclose = (ev) => {
       this.stopMic();
       this.clearVadConfirm();
       if (this.intentionalClose || this.disposed) {
@@ -374,7 +374,15 @@ export class RealtimeClient {
           return;
         }
         this._state = 'error';
-        this.events.onError({ code: 'REALTIME_RECONNECT_FAILED', message: 'Realtime 初始建连不可达' });
+        // 把代理/上游的关闭原因带出来：402 = 额度、401 = 凭证、404 = 端点不存在。
+        // 只留 code 的话，线上只能看到"不可达"，排查要重新跑一遍握手。
+        const reason = [ev?.code ? `code=${ev.code}` : '', ev?.reason ? `reason=${ev.reason}` : '']
+          .filter(Boolean)
+          .join(' ');
+        this.events.onError({
+          code: 'REALTIME_RECONNECT_FAILED',
+          message: reason ? `Realtime 初始建连不可达（${reason}）` : 'Realtime 初始建连不可达',
+        });
         this.events.onClose();
         return;
       }

@@ -46,6 +46,14 @@ export const LLM_PROVIDERS: LlmProvider[] = [
     note: '推理模型只接受 temperature=1；思考链长，必要时配 DEEPSEEK_REASONING=low',
   },
   {
+    id: 'minimax',
+    label: 'MiniMax',
+    baseUrl: 'https://api.minimax.chat/v1',
+    models: ['MiniMax-M2.7-highspeed', 'MiniMax-M3', 'MiniMax-M2.5-highspeed'],
+    keyUrl: 'https://platform.minimax.chat/',
+    note: '思考链直接写在 content 里（<think>…</think>），服务端已过滤；M2 已下线，用 M2.5 以上',
+  },
+  {
     id: 'stepfun',
     label: 'StepFun 阶跃星辰',
     baseUrl: 'https://api.stepfun.com/step_plan/v1',

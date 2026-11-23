@@ -324,6 +324,35 @@ await asyncCheck('echo_cancellation', async () => {
   return '自适应底噪 + 双讲放行 + 尾音窗 + AEC 约束读回';
 });
 
+
+// ============================================================
+// 内联推理块过滤（MiniMax M2.7/M3 把思考链写在 content 里）
+// ============================================================
+await asyncCheck('no_inline_reasoning', async () => {
+  const mod = await import(url('../api/_lib/thinkFilter.ts'));
+  need(typeof mod.stripThinkBlocks === 'function', '缺 stripThinkBlocks');
+  need(typeof mod.createThinkStreamFilter === 'function', '缺 createThinkStreamFilter');
+
+  const sample =
+    '<think>We need output JSON one line. Use 100 chars.</think>\n\n' +
+    '{"content":"先定义 all-in","emotion":"neutral"}';
+  const clean = mod.stripThinkBlocks(sample);
+  need(!/think/i.test(clean), `非流式仍带推理：${clean.slice(0, 60)}`);
+  need(clean.startsWith('{"content"'), '非流式正文被误伤');
+  need(mod.stripThinkBlocks('正文<think>截断的推理') === '正文', '未闭合 think 未丢弃');
+  need(mod.stripThinkBlocks('A<think>x</think>B') === 'AB', '多个 think 块未清理');
+
+  const filter = mod.createThinkStreamFilter();
+  const chunks = ['<thi', 'nk>reasoning', '</thi', 'nk>\n\n{"content":"先定义', ' all-in"}'];
+  const streamed = chunks.map((c) => filter.push(c)).join('') + filter.flush();
+  need(!/think/i.test(streamed), `流式仍带推理：${streamed.slice(0, 60)}`);
+  need(streamed === '{"content":"先定义 all-in"}', `流式输出不一致：${streamed}`);
+
+  const llm = read('api/_lib/llm.ts');
+  need(/stripThinkBlocks\(/.test(llm), '非流式调用未过滤推理块');
+  need(/createThinkStreamFilter\(/.test(llm), '流式调用未过滤推理块');
+  return '非流式 + 流式（含标签跨 chunk）都干净';
+});
 // ============================================================
 // 汇总
 // ============================================================

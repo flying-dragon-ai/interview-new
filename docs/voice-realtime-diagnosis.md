@@ -122,14 +122,16 @@ Vercel 上 `api/realtime-token` 会正常签凭证（key 配了的话），但 `
 - `docs/stepfun-realtime-notes.md` §2 的 `session.update` 可配置项清单里**没有**它，
   说明 StepFun 可能默认开启。
 
-本机没有 StepFun key，无法用真 key 握手验证，所以**没有动它**。如果线上出现
+拿到真 key 后仍然**没能验证**：StepFun 的 realtime 模型对这把 key 返回
+`402 quota_exceeded`（同 key 的文本模型 200，说明 key 有效、是实时语音额度问题）。
+证据链见 `docs/live-verification.md` §2。所以这一条**依然不动**。如果线上出现
 「VAD 有反应、字幕没有、用户的话进不了对话」，第一个要加的就是：
 
 ```ts
 session.input_audio_transcription = { model: 'whisper-1' }; // 以厂商文档为准
 ```
 
-这条留在报告里，比"猜着改"安全。
+这条留在报告里，比"猜着改"安全。额度到位后的验证顺序也写在那份实测记录里。
 
 ## 3. 修复清单
 

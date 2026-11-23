@@ -10,9 +10,26 @@ import {
   type DeviceState,
 } from '../engine/deviceCheck.ts';
 import { effectiveInputMode } from '../engine/inputMode.ts';
-import { RealtimeClient, RealtimeUnavailableError } from '../services/realtimeClient.ts';
+import { RealtimeClient, RealtimeUnavailableError, type WsLike } from '../services/realtimeClient.ts';
 import realtimeTokenHandler from '../api/realtime-token.ts';
 
+
+/** 只用来模拟"握手就被上游关掉"的假 WS */
+class FakeWs implements WsLike {
+  readyState = 0;
+  onopen: (() => void) | null = null;
+  onmessage: ((ev: { data: unknown }) => void) | null = null;
+  onclose: ((ev?: { code?: number; reason?: string }) => void) | null = null;
+  onerror: ((ev?: unknown) => void) | null = null;
+  send(): void {}
+  close(): void {
+    this.readyState = 3;
+  }
+  closeWith(code: number, reason: string): void {
+    this.readyState = 3;
+    this.onclose?.({ code, reason });
+  }
+}
 /**
  * 实时语音链路：根因回归（见 docs/voice-realtime-diagnosis.md）
  *
@@ -214,4 +231,37 @@ test('D: 客户端见到 ws:unavailable 直接判不可用，不建连', async (
     (err: unknown) => err instanceof RealtimeUnavailableError
   );
   assert.equal(wsCreated, 0, 'serverless 环境不该发起 WS 握手');
+});
+
+test('D: 建连失败把上游关闭原因带进 onError（402 = 额度 / 401 = 凭证）', async () => {
+  const errors: string[] = [];
+  const sockets: FakeWs[] = [];
+  const client = await RealtimeClient.create({
+    events: {
+      onVadStart() {},
+      onVadStop() {},
+      onUserTranscript() {},
+      onError(e: { code: string; message: string }) {
+        errors.push(e.message);
+      },
+      onClose() {},
+    },
+    fetchFn: (async () =>
+      new Response(JSON.stringify({ token: 't', model: 'm' }), { status: 200 })) as typeof fetch,
+    wsFactory: () => {
+      const ws = new FakeWs();
+      sockets.push(ws);
+      return ws;
+    },
+    initialRetryMs: 5,
+    reconnectDelaysMs: [5],
+  });
+  client.start();
+  sockets[0].closeWith(1011, 'upstream http 402');
+  await new Promise((r) => setTimeout(r, 40));
+  sockets[sockets.length - 1].closeWith(1011, 'upstream http 402');
+  await new Promise((r) => setTimeout(r, 30));
+  assert.ok(errors.length > 0, '建连失败没有上报 onError');
+  assert.match(errors[0], /upstream http 402/, `关闭原因丢失：${errors[0]}`);
+  client.dispose();
 });

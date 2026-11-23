@@ -8,6 +8,7 @@ import {
   type TextContent,
 } from '@earendil-works/pi-ai';
 import { openAICompletionsApi } from '@earendil-works/pi-ai/api/openai-completions.lazy';
+import { createThinkStreamFilter, stripThinkBlocks } from './thinkFilter.ts';
 
 /**
  * 统一 LLM 访问层（@earendil-works/pi-ai，PRD D1 修复 + 4.1.1）
@@ -157,11 +158,16 @@ export async function callDeepSeek(prompt: string, temperature = 0.7, action?: s
   if (msg.errorMessage || msg.stopReason === 'error' || msg.stopReason === 'aborted') {
     throw toError(msg.errorMessage ?? `stopReason=${msg.stopReason}`);
   }
-  const content = msg.content
-    .filter((b): b is TextContent => b.type === 'text')
-    .map((b) => b.text)
-    .join('')
-    .trim();
+  // 内联推理块（MiniMax M2.7/M3 的 `<think>…</think>`）必须在这里剥掉：
+  // 不剥的话 topic 会被 cleanTopicText 拼成 `think…/think`，feedback/analyze 的
+  // JSON 也会从思考链里的 `{` 开始截取。
+  const content = stripThinkBlocks(
+    msg.content
+      .filter((b): b is TextContent => b.type === 'text')
+      .map((b) => b.text)
+      .join('')
+      .trim()
+  );
   if (!content) {
     throw new Error(`LLM API 响应格式异常，未找到生成内容（stopReason=${msg.stopReason}，可能 max_tokens 被推理链占满）`);
   }
@@ -189,13 +195,23 @@ export async function callDeepSeekStream(
       ...(getReasoningLevel() ? { reasoning: getReasoningLevel()! } : {}),
       signal,
     });
+    // 流式也要过滤：思考链是按 delta 推过来的，不拦就是"英文推理被当成台词播出去"
+    const filter = createThinkStreamFilter();
     for await (const ev of stream) {
       if (ev.type === 'text_delta') {
-        full += ev.delta;
-        onDelta(ev.delta);
+        const visible = filter.push(ev.delta);
+        if (visible) {
+          full += visible;
+          onDelta(visible);
+        }
       } else if (ev.type === 'error') {
         throw new Error(ev.error.errorMessage ?? `stopReason=${ev.reason}`);
       }
+    }
+    const tail = filter.flush();
+    if (tail) {
+      full += tail;
+      onDelta(tail);
     }
   } catch (err) {
     throw toError(err);
