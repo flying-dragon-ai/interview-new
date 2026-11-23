@@ -79,3 +79,17 @@ export const STEPFUN_CONFIG = {
     model: 'stepaudio-3-realtime-preview',
   },
 } as const;
+
+/**
+ * 实时模型 / 端点的**运行时**解析。
+ *
+ * 为什么不是直接读 STEPFUN_CONFIG：不同 key 的额度按模型开通（实测同一把 key 只有
+ * `step-audio-2-mini` 有实时额度，其余全是 402），需要能在 `.env.local` 里换模型。
+ * 而 vite dev 是「先 import 插件、后 loadEnv」——模块顶层读 process.env 会永远拿到 undefined，
+ * 所以必须延迟到调用时求值。
+ */
+export function realtimeTarget(): { endpoint: string; model: string } {
+  const endpoint = (process.env.STEPFUN_REALTIME_ENDPOINT ?? '').trim() || STEPFUN_CONFIG.realtime.endpoint;
+  const model = (process.env.STEPFUN_REALTIME_MODEL ?? '').trim() || STEPFUN_CONFIG.realtime.model;
+  return { endpoint, model };
+}

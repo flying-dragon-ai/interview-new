@@ -1,7 +1,7 @@
 import type { IncomingMessage } from 'node:http';
 import type { Duplex } from 'node:stream';
 import { WebSocketServer, WebSocket as UpstreamWebSocket } from 'ws';
-import { verifyToken, STEPFUN_CONFIG } from '../api/_lib/stepfun.ts';
+import { verifyToken, realtimeTarget } from '../api/_lib/stepfun.ts';
 
 /**
  * StepFun Realtime 服务端 WS 代理（M7 P2-2 / docs/stepfun-realtime-notes.md §1）
@@ -101,9 +101,9 @@ export function handleRealtimeUpgrade(
     return;
   }
 
-  const endpoint =
-    options?.endpoint ??
-    STEPFUN_CONFIG.realtime.endpoint + `?model=${STEPFUN_CONFIG.realtime.model}`;
+  // 延迟解析：vite dev 先 import 插件、后 loadEnv，模块顶层读 process.env 拿不到 .env.local
+  const target = realtimeTarget();
+  const endpoint = options?.endpoint ?? `${target.endpoint}?model=${target.model}`;
   const upstream = new UpstreamWebSocket(endpoint, {
     headers: { Authorization: `Bearer ${apiKey}` },
   });

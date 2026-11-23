@@ -353,6 +353,32 @@ await asyncCheck('no_inline_reasoning', async () => {
   need(/createThinkStreamFilter\(/.test(llm), '流式调用未过滤推理块');
   return '非流式 + 流式（含标签跨 chunk）都干净';
 });
+
+// ============================================================
+// 实时链路实测调优（真 key 验出来的两条）
+// ============================================================
+await asyncCheck('realtime_tuning', async () => {
+  const client = read('services/realtimeClient.ts');
+  need(/DEFAULT_VAD_THRESHOLD\s*=\s*1200/.test(client), 'VAD 阈值不是 1200（2500 会吞掉开口前 2.5s）');
+  need(/energy_awakeness_threshold:\s*this\.opts\.vadThreshold \?\? DEFAULT_VAD_THRESHOLD/.test(client), 'VAD 阈值未接线');
+  need(/vadThreshold\?: number/.test(client), 'VAD 阈值不可按会话覆盖');
+
+  const stepfun = await import(url('../api/_lib/stepfun.ts'));
+  const old = process.env.STEPFUN_REALTIME_MODEL;
+  try {
+    delete process.env.STEPFUN_REALTIME_MODEL;
+    need(stepfun.realtimeTarget().model === 'stepaudio-3-realtime-preview', '默认实时模型被改坏');
+    process.env.STEPFUN_REALTIME_MODEL = 'step-audio-2-mini';
+    need(stepfun.realtimeTarget().model === 'step-audio-2-mini', 'STEPFUN_REALTIME_MODEL 未生效（必须延迟求值）');
+  } finally {
+    if (old === undefined) delete process.env.STEPFUN_REALTIME_MODEL;
+    else process.env.STEPFUN_REALTIME_MODEL = old;
+  }
+
+  const lanes = read('services/voiceLanes.ts');
+  need(/429/.test(lanes) && /reopen/.test(lanes), '429（并发槽满）没有重开逻辑');
+  return 'VAD 1200 + 模型可切 + 429 重开';
+});
 // ============================================================
 // 汇总
 // ============================================================

@@ -4,68 +4,137 @@
 > （gitignored，0600），不进仓库、不进日志、不进前端 bundle。
 >
 > 环境：node v24.21.0 · `vite --port 3111`（dev 中间件加载 `.env.local`）
+>
+> 用的是**两把** StepFun key：第一把实时全线 `402 quota_exceeded`；第二把只有
+> `step-audio-2-mini` 有实时额度（其余模型仍 402 / 404）。所以下面的实时结论全部基于
+> `step-audio-2-mini`，用 `STEPFUN_REALTIME_MODEL` 切换。
 
 ## 1. 文本模型：MiniMax（`https://api.minimax.chat/v1`）
 
 | 探测 | 结果 |
 |---|---|
 | `GET /v1/models` | **200**，9 个模型：M3.1-Flash / M3 / M2.7 / M2.7-highspeed / M2.5 / M2.5-highspeed / M2.1 / M2.1-highspeed / M2 |
-| `POST /v1/chat/completions`（M2.7-highspeed） | **200**，1.5s，`finish_reason=length`，64 token 里 63 个是 `reasoning_tokens` |
-| `POST /v1/chat/completions`（M3） | **200**，1.2s，同样吃推理 token |
-| `POST /v1/chat/completions`（M2） | **404** `not_found_error: The model "MiniMax-M2" is no longer available (2069)` |
-| 应用 `/api/llm` `action=topic`（非流式） | **200**，13.2s，返回完整商业案例题面，**无 `<think>`** |
-| 应用 `/api/llm` `action=reply`（流式） | **200**，2.1s，7 个 delta，**无 `<think>`**，中文台词自然 |
+| `POST /v1/chat/completions`（M2.7-highspeed） | **200**，1.5s，64 token 里 63 个是 `reasoning_tokens` |
+| `POST /v1/chat/completions`（M2） | **404** `not_found_error: no longer available (2069)` |
+| 应用 `/api/llm` `action=topic` | **200**，13.2s，完整商业案例题面，无 `<think>` |
+| 应用 `/api/llm` `action=reply`（流式） | **200**，2.1s，7 个 delta，无 `<think>` |
 | 应用 `/api/settings?action=list-models` | **200**，54ms，`keySource=env`，9 个模型 |
 
 ### 发现的两个真问题
 
-1. **内联推理块污染正文**。MiniMax M2.7/M3 把思考链直接写在 `content` 里：
-
-   ```
-   <think>We need output JSON one line Chinese <=100…</think>
-
-   {"content":"先定义 all-in…","emotion":"neutral"}
-   ```
-
-   不过滤时：流式 reply 会把英文推理当角色台词逐字推给前端；topic 会被
-   `cleanTopicText` 拼成 `think…/think` 混进题目；feedback/analyze 的 JSON 可能从
-   思考链里的 `{` 开始截取。
-
-   **修复**：`api/_lib/thinkFilter.ts`（一次性 `stripThinkBlocks` + 流式
-   `createThinkStreamFilter`，扛得住标签被切在 chunk 之间），接在
-   `api/_lib/llm.ts` 的两条出口上。回归 `tests/think-filter.test.ts`（10 条）+
-   验收断言 `no_inline_reasoning`。修复后实测两条路径都干净。
-
-2. **`/models` 会列出已下线的模型**。`MiniMax-M2` 在列表里，但 chat 直接 404。
-   **修复**：厂商表的离线兜底只放 M2.5+，不把 M2 当默认候选。
+1. **内联推理块污染正文**。MiniMax M2.7/M3 把思考链写在 `content` 里
+   （`<think>…</think>` 后才是 JSON）。不过滤时流式 reply 会把英文推理当台词逐字推给前端；
+   topic 会被 `cleanTopicText` 拼成 `think…/think`。
+   **修复**：`api/_lib/thinkFilter.ts`（一次性 + 流式，扛得住标签跨 chunk），
+   接在 `api/_lib/llm.ts` 两条出口；`tests/think-filter.test.ts`（10 条）。
+2. **`/models` 会列出已下线的模型**。`MiniMax-M2` 在列表里但 chat 404。
+   **修复**：厂商表兜底候选只放 M2.5+。
 
 ## 2. 实时语音：StepFun
 
-| 探测 | 结果 |
+### 2.1 额度矩阵（同一把 key 逐模型握手）
+
+| 模型 | 结果 |
 |---|---|
-| `POST /api/realtime-token` | **200**，`model=stepaudio-3-realtime-preview`，`ws=proxy`，凭证 15min |
-| `WS /api/realtime?token=…`（经我们的代理） | 代理建连上游 → 上游握手 **HTTP 402** → 代理按设计 `client.close(1011, 'upstream http 402')` |
-| 直连 `wss://api.stepfun.com/v1/realtime?model=…`（带 key） | 同样 **402**，body：`{"error":{"message":"You exceeded your current quota, please check your plan and billing details","type":"quota_exceeded"}}` |
-| `POST /step_plan/v1/chat/completions`（`step-3.5-flash`） | **200**，说明 key 有效、文本额度正常 |
+| `step-audio-2-mini` | **OPEN** ✅ |
+| `stepaudio-3-realtime-preview` / `stepaudio-2.5-realtime` / `stepaudio-2.5-chat` / `step-audio-2` / `step-1o-audio` | `402 quota_exceeded` |
+| `stepaudio-3-chat-preview` | `404 does not exist or you do not have access` |
+| `POST /v1/audio/speech`（TTS，`step-tts-mini`） | `402 quota_exceeded` |
 
-### 结论
+同一把 key 的 `POST /step_plan/v1/chat/completions`（`step-3.5-flash`）**200** —— key 有效，
+是**按模型开通**的额度差异，不是代码问题。
 
-- **代码路径通到了厂商的额度墙**：凭证签发 → 同源 WS → 服务端代理持 key 建连上游 →
-  上游拒绝 → 代理把失败如实映射给浏览器。这一段以前只有 mock 测试，现在是真链路。
-- **`quota_exceeded` 是账号侧**（实时语音模型没有额度/未开通），不是代码问题。
-  同一把 key 的文本模型可用，说明 key 本身没问题。
-- 因此下面这些**仍然只能等额度**：
-  - `session.update` 是否被接受（`session.updated` 回显）；
-  - `conversation.item.input_audio_transcription.completed` 是否需要显式开
-    `input_audio_transcription`（`docs/voice-realtime-diagnosis.md` §2 的开放问题）；
-  - `response.audio.delta` 的真实采样率（`REALTIME_OUTPUT_SAMPLE_RATE` 目前按 24k 猜）；
-  - 回声消除在真机（外放 / iOS / 蓝牙）上的表现。
+### 2.2 完整会话（经我们的 `/api/realtime` 代理）
 
-## 3. 复现方式
+```
+POST /api/realtime-token            → 200, model=step-audio-2-mini, ws=proxy
+WS /api/realtime?token=…            → WS_OPEN（代理持 key 连上游）
+session.update（voice+server_vad）   → session.created → session.updated
+conversation.item.create + response.create
+                                    → conversation.item.created
+                                    → response.created
+                                    → response.audio.delta ×5（163,200 B）
+                                    → response.audio_transcript.delta ×12
+                                    → response.audio_transcript.done
+                                    → response.done
+```
+
+- `163,200 B / 2 = 81,600 samples`，按 24k 单声道 ≈ **3.4s**，与台词长度吻合 →
+  `REALTIME_OUTPUT_SAMPLE_RATE = 24000` 正确（文档的播放示例也写死 24000 单声道）。
+- `session.update` 的字段（`modalities` / `instructions` / `voice` / `input_audio_format` /
+  `output_audio_format` / `turn_detection`）与官方 API 参考逐字一致，全部被接受。
+
+### 2.3 输入侧：16k + 自动转写（闭环验证）
+
+没有 TTS 额度，所以用**模型自己说的话**当输入：先让嘴会话说一句（24k PCM），
+线性插值降到 16k，按 100ms 一帧实时喂给耳会话：
+
+```
+input_audio_buffer.append ×46（4.6s 语音）+ 2s 尾静音
+  → input_audio_buffer.speech_started
+  → input_audio_buffer.speech_stopped
+  → input_audio_buffer.committed
+  → conversation.item.input_audio_transcription.completed
+     transcript = "你好，我是本场面试官。我们今天讨论一下产品增长。"
+```
+
+- **16k 输入正确**：转写与喂进去的语音逐字一致。
+- **转写是自动的**：`session.update` 里没有任何 `input_audio_transcription` 字段
+  （官方 schema 里也没有），事件照发 —— 之前报告里的开放问题**关闭**。
+- 耳会话也会 `response.audio.delta`（模型想回答用户）→ 证实客户端在
+  `speech_started` / `response.created` 发 `response.cancel` 是必需的。
+
+### 2.4 VAD 阈值：2500 会吃掉开口前 2.5 秒
+
+同一段 4.6s 语音，只改 `energy_awakeness_threshold`：
+
+| 阈值 | 转写结果 |
+|---|---|
+| 2500（上游默认） | `"我们今天讨论一下产品增长。"` ← 前 2.5 秒没了 |
+| **1200** | `"你好，我是本场面试官。我们今天讨论一下产品增长。"` ← 完整 |
+
+**修复**：`RealtimeClient` 默认改成 `DEFAULT_VAD_THRESHOLD = 1200`，可用
+`vadThreshold` 覆盖。面试场景第一句话就是观点，被吞掉等于没听见。
+噪声环境误触发还有 400ms 确认窗 + 800ms 冷却兜底。
+
+### 2.5 并发上限：5（第 6 条 429）
+
+6 条连接同时握手：前 5 条 `session.updated`，第 6 条 `close 1011 upstream http 429`。
+与代理注释里的「1 耳 + 4 嘴」假设一致（LGD 恰好 4 嘴 + 1 耳 = 5，没有余量）。
+
+**修复**：`VoiceLanePool` 收到 429 时延迟 1.5s **重开一次**，不把这条音色整场摘掉
+（否则该角色整场退回 TTS，听起来像中途换了个人）。
+
+### 2.6 其他协议事实（来自官方文档，已对照代码）
+
+| 事实 | 代码现状 |
+|---|---|
+| 输出 pcm16 **单声道 24000Hz** | `REALTIME_OUTPUT_SAMPLE_RATE = 24000` ✅ |
+| 输入/输出格式字段只有 `pcm16` | ✅ |
+| 没有 `input_audio_transcription` 配置项，转写自动触发 | ✅ 无需改动 |
+| `server_vad` 开启时**禁止**手动 `input_audio_buffer.commit`（实测报 `commit when server vad`） | 客户端只 append，不 commit ✅ |
+| 音色按模型：`step-audio-2-mini` 只支持 `qingchunshaonv` / `wenrounansheng`，且要在 instructions 末尾写「请使用默认男声/女声与用户交流」 | `REALTIME_SYSTEM_VOICES`（22 个中文音色）只对 `stepaudio-3-realtime-preview` 成立；换小模型要换音色 |
+| 生成过音频后 `voice` 不可再改 | 每把音色一条连接（`VoiceLanePool`）✅ |
+
+## 3. 本轮修复
+
+| 文件 | 改动 |
+|---|---|
+| `api/_lib/thinkFilter.ts` | **新增**：内联推理块过滤（一次性 + 流式） |
+| `api/_lib/llm.ts` | 两条出口都过滤 `<think>` |
+| `api/_lib/stepfun.ts` | 新增 `realtimeTarget()`（延迟求值，支持 `STEPFUN_REALTIME_MODEL` / `_ENDPOINT`） |
+| `services/realtimeClient.ts` | VAD 阈值默认 1200；`vadThreshold` 可覆盖；关闭原因带进 `onError` |
+| `services/voiceLanes.ts` | 429 → 1.5s 后重开一次 |
+| `data/llmProviders.ts` | 新增 MiniMax（`api.minimax.chat/v1`，兜底 M2.5+） |
+| `tests/think-filter.test.ts` | **新增** 10 条 |
+| `tests/realtime-diagnosis.test.ts` | +4 条（模型切换 / 429 重开 / VAD 阈值 / 关闭原因） |
+
+## 4. 复现方式
 
 ```bash
 # .env.local（不要提交）
-STEPFUN_API_KEY=…
+STEPFUN_API_KEY=…                       # 需要有实时额度的 key
+STEPFUN_REALTIME_MODEL=step-audio-2-mini
 LLM_PROVIDER=minimax
 DEEPSEEK_API_KEY=…
 DEEPSEEK_BASE_URL=https://api.minimax.chat/v1

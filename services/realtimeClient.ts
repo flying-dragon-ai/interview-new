@@ -102,6 +102,8 @@ export interface RealtimeClientOptions {
    * 只用本连接播放器判断的话，回声抑制永远不会生效。
    */
   echoReference?: () => boolean;
+  /** VAD 能量唤醒阈值（默认 1200；上游默认 2500 会吞掉开口前 2.5s，见 DEFAULT_VAD_THRESHOLD） */
+  vadThreshold?: number;
 }
 
 /** 凭证不可用（503 / 网络失败）：上层据此退回按键说话 */
@@ -129,6 +131,17 @@ export const DEFAULT_EAR_INSTRUCTIONS =
   '你是面试室的听写通道，只负责感知用户是否在说话。不要回答，不要播报，不要展开任何内容。';
 
 export const REALTIME_INPUT_SAMPLE_RATE = 16000;
+
+/**
+ * VAD 能量唤醒阈值。
+ *
+ * 上游默认 2500，实测（2026-11，真 key，step-audio-2-mini）**会吃掉用户开口的前 2.5 秒**：
+ * 同一段 4.6s 语音，2500 只转出后半句「我们今天讨论一下产品增长。」，
+ * 1200 能拿到整句「你好，我是本场面试官。我们今天讨论一下产品增长。」。
+ * 面试场景第一句话就是观点，不能吞。噪声环境误触发可在调用侧传 `vadThreshold` 调高，
+ * 客户端还有 400ms 确认窗 + 800ms 冷却兜底。
+ */
+export const DEFAULT_VAD_THRESHOLD = 1200;
 
 interface ResolvedOptions extends RealtimeClientOptions {
   events: RealtimeEvents;
@@ -342,7 +355,7 @@ export class RealtimeClient {
           type: 'server_vad',
           prefix_padding_ms: 500,
           silence_duration_ms: 100,
-          energy_awakeness_threshold: 2500,
+          energy_awakeness_threshold: this.opts.vadThreshold ?? DEFAULT_VAD_THRESHOLD,
         };
       }
       this.sendJson({ type: 'session.update', session });

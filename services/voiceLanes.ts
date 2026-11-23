@@ -58,6 +58,13 @@ export function isFatalLaneError(code: string | undefined): boolean {
   return code === 'invalid_request_error' || code === 'REALTIME_RECONNECT_FAILED';
 }
 
+/**
+ * 429（上游并发槽位满）后的重开延迟。
+ * 实测 StepFun 同一账号上限 5 条实时连接（1 耳 + 4 嘴），第 6 条握手直接 429。
+ * 旧连接关闭有延迟，所以「立刻重开」还是会撞墙，隔一会儿再来一次。
+ */
+const RETRY_429_MS = 1500;
+
 export class VoiceLaneUnavailableError extends Error {
   constructor(message: string) {
     super(message);
@@ -94,6 +101,10 @@ export class VoiceLanePool {
   private disposed = false;
   private readonly events: VoiceLaneEvents;
   private readonly createClient: (opts: RealtimeClientOptions) => Promise<RealtimeClient>;
+  /** 429（上游并发槽满）的一次性重开定时器 */
+  private readonly retryTimers = new Map<string, ReturnType<typeof setTimeout>>();
+  private readonly retried = new Set<string>();
+  private started = false;
 
   private constructor(opts: VoiceLanePoolOptions) {
     this.events = opts.events ?? {};
@@ -120,6 +131,7 @@ export class VoiceLanePool {
   }
 
   start(): void {
+    this.started = true;
     for (const lane of this.lanes.values()) lane.client.start();
   }
 
@@ -189,6 +201,8 @@ export class VoiceLanePool {
   dispose(): void {
     if (this.disposed) return;
     this.disposed = true;
+    for (const timer of this.retryTimers.values()) clearTimeout(timer);
+    this.retryTimers.clear();
     for (const voiceId of [...this.lanes.keys()]) this.drop(voiceId);
     this.activeVoiceId = null;
   }
@@ -237,15 +251,55 @@ export class VoiceLanePool {
           this.events.onError?.({ code: e.code, message: e.message, voiceId });
           return;
         }
+        // 429 = 上游并发槽满（实测上限 5：1 耳 + 4 嘴）。旧连接可能还没关干净，
+        // 隔一会儿重开一次即可，不该让这把声音整场哑掉。onClose 紧随其后，这里只登记意图。
+        if (/429/.test(e.message) && !this.retried.has(voiceId)) {
+          this.retried.add(voiceId);
+          const timer = setTimeout(() => {
+            this.retryTimers.delete(voiceId);
+            void this.reopen(voiceId);
+          }, RETRY_429_MS);
+          this.retryTimers.set(voiceId, timer);
+          return;
+        }
         this.forget(voiceId);
         this.events.onError?.({ code: e.code, message: e.message, voiceId });
       },
       onClose: () => {
         if (!this.lanes.has(voiceId)) return;
+        // 已安排重开：保留占位（client 处于 error 态，speak() 返回 false → 上层临时走 TTS）
+        if (this.retryTimers.has(voiceId)) return;
         this.forget(voiceId);
         this.events.onClose?.(voiceId);
       },
     };
+  }
+  /** 429 后重开一条分路（保留原音色；池已 dispose 则放弃） */
+  private async reopen(voiceId: string): Promise<void> {
+    if (this.disposed) return;
+    const stale = this.lanes.get(voiceId);
+    try {
+      stale?.client.dispose();
+    } catch {
+      // 忽略
+    }
+    try {
+      const client = await this.createClient({
+        channel: 'mouth',
+        voice: voiceId,
+        events: this.laneEvents(voiceId),
+      });
+      if (this.disposed) {
+        client.dispose();
+        return;
+      }
+      this.lanes.set(voiceId, { client, pending: null });
+      if (this.started) client.start();
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err);
+      this.events.onError?.({ code: 'LANE_UNAVAILABLE', message, voiceId });
+      this.forget(voiceId);
+    }
   }
 
   /** 从池中摘掉分路并断开。先摘再断，避免断开回调把同一条分路处理两次。 */

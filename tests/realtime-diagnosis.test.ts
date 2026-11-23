@@ -13,17 +13,23 @@ import { effectiveInputMode } from '../engine/inputMode.ts';
 import { RealtimeClient, RealtimeUnavailableError, type WsLike } from '../services/realtimeClient.ts';
 import realtimeTokenHandler from '../api/realtime-token.ts';
 
-
-/** 只用来模拟"握手就被上游关掉"的假 WS */
+/** 只用来模拟"握手就被上游关掉"的假 WS（同时记录上行帧） */
 class FakeWs implements WsLike {
   readyState = 0;
+  sent: string[] = [];
   onopen: (() => void) | null = null;
   onmessage: ((ev: { data: unknown }) => void) | null = null;
   onclose: ((ev?: { code?: number; reason?: string }) => void) | null = null;
   onerror: ((ev?: unknown) => void) | null = null;
-  send(): void {}
+  send(data: string): void {
+    this.sent.push(data);
+  }
   close(): void {
     this.readyState = 3;
+  }
+  open(): void {
+    this.readyState = 1;
+    this.onopen?.();
   }
   closeWith(code: number, reason: string): void {
     this.readyState = 3;
@@ -263,5 +269,81 @@ test('D: 建连失败把上游关闭原因带进 onError（402 = 额度 / 401 = 
   await new Promise((r) => setTimeout(r, 30));
   assert.ok(errors.length > 0, '建连失败没有上报 onError');
   assert.match(errors[0], /upstream http 402/, `关闭原因丢失：${errors[0]}`);
+  client.dispose();
+});
+
+test('D: STEPFUN_REALTIME_MODEL 可切模型（不同 key 的额度按模型开通）', async () => {
+  const mod = await import('../api/_lib/stepfun.ts');
+  const old = process.env.STEPFUN_REALTIME_MODEL;
+  try {
+    delete process.env.STEPFUN_REALTIME_MODEL;
+    assert.equal(mod.realtimeTarget().model, 'stepaudio-3-realtime-preview');
+    process.env.STEPFUN_REALTIME_MODEL = 'step-audio-2-mini';
+    // 必须是延迟求值：vite dev 先 import 插件、后 loadEnv，模块顶层读 env 会永远拿到 undefined
+    assert.equal(mod.realtimeTarget().model, 'step-audio-2-mini');
+  } finally {
+    if (old === undefined) delete process.env.STEPFUN_REALTIME_MODEL;
+    else process.env.STEPFUN_REALTIME_MODEL = old;
+  }
+});
+
+test('D: 429（并发槽满）延迟重开一次，不把分路整场摘掉', async () => {
+  const { VoiceLanePool } = await import('../services/voiceLanes.ts');
+  let attempts = 0;
+  let errSink: ((e: { code: string; message: string }) => void) | null = null;
+  let closeSink: (() => void) | null = null;
+  const fakeClient = () =>
+    ({
+      state: 'open',
+      start() {},
+      stop() {},
+      dispose() {},
+      stopAISpeech() {},
+      isAIPlaying: () => false,
+      getPlaybackAnalyser: () => null,
+      speak: () => true,
+      setMuted() {},
+      setLocalBargeHandler() {},
+    }) as never;
+
+  const pool = await VoiceLanePool.create({
+    voices: ['v1'],
+    createClient: async (opts) => {
+      attempts += 1;
+      queueMicrotask(() => {
+        errSink = opts.events.onError;
+        closeSink = opts.events.onClose;
+      });
+      return fakeClient();
+    },
+  });
+  pool.start();
+  await new Promise((r) => setTimeout(r, 10));
+
+  errSink?.({ code: 'REALTIME_RECONNECT_FAILED', message: 'Realtime 初始建连不可达（code=1011 reason=upstream http 429）' });
+  closeSink?.();
+  assert.equal(pool.size, 1, '429 不该立刻摘掉分路');
+
+  await new Promise((r) => setTimeout(r, 1700));
+  assert.equal(attempts, 2, '429 后应重开一次');
+  assert.equal(pool.size, 1, '重开后分路仍在');
+  pool.dispose();
+});
+
+test('D: 默认 VAD 阈值 1200（上游 2500 会吃掉开口前 2.5s）', async () => {
+  const ws = new FakeWs();
+  const client = await RealtimeClient.create({
+    events: { onVadStart() {}, onVadStop() {}, onUserTranscript() {}, onError() {}, onClose() {} },
+    fetchFn: (async () => new Response(JSON.stringify({ token: 't', model: 'm' }), { status: 200 })) as typeof fetch,
+    wsFactory: () => ws,
+    micFactory: async () => ({ stop() {} }),
+  });
+  client.start();
+  ws.open();
+  await new Promise((r) => setTimeout(r, 5));
+  const update = ws.sent
+    .map((s) => JSON.parse(s) as { type: string; session?: { turn_detection?: { energy_awakeness_threshold?: number } } })
+    .find((m) => m.type === 'session.update');
+  assert.equal(update?.session?.turn_detection?.energy_awakeness_threshold, 1200);
   client.dispose();
 });
