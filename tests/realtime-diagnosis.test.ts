@@ -1,0 +1,217 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
+import {
+  NETWORK_PROBE_PATH,
+  probeNetwork,
+  probeRealtime,
+  resolveDegradation,
+  type DeviceState,
+} from '../engine/deviceCheck.ts';
+import { effectiveInputMode } from '../engine/inputMode.ts';
+import { RealtimeClient, RealtimeUnavailableError } from '../services/realtimeClient.ts';
+import realtimeTokenHandler from '../api/realtime-token.ts';
+
+/**
+ * 实时语音链路：根因回归（见 docs/voice-realtime-diagnosis.md）
+ *
+ * 四类缺陷各守一条：
+ *   A. 网络探测目标必须是真实存在的路由（曾经打 /api/health → 永远 404 → 全判弱网）
+ *   B. 进房前要能判断实时链路可不可用（token 端点 + WS 代理）
+ *   C. 失败后 UI 必须收敛（realtimeStatus → effectiveInputMode；按键=抢话）
+ *   D. serverless 部署要显式声明没有 WS 代理，客户端不许白试两次握手
+ */
+
+const ROOT = path.resolve(import.meta.dirname, '..');
+const read = (rel: string) => readFileSync(path.join(ROOT, rel), 'utf8');
+
+const healthy: DeviceState = {
+  mic: 'ok',
+  camera: 'skipped',
+  speaker: 'ok',
+  network: 'ok',
+  micLevel: 0.4,
+  networkLatencyMs: 120,
+};
+
+// ---------------- A. 探测目标 ----------------
+
+test('A: 网络探测目标在两个服务端路由表里都真实存在', () => {
+  const prodRoutes = [...read('server/prod-api.ts').matchAll(/'(\/api\/[^']+)':/g)].map((m) => m[1]);
+  const localRoutes = [...read('server/local-api.ts').matchAll(/'(\/api\/[^']+)':/g)].map((m) => m[1]);
+  assert.ok(prodRoutes.includes(NETWORK_PROBE_PATH), `${NETWORK_PROBE_PATH} 不在 prod-api 路由表`);
+  assert.ok(localRoutes.includes(NETWORK_PROBE_PATH), `${NETWORK_PROBE_PATH} 不在 local-api 路由表`);
+  assert.notEqual(NETWORK_PROBE_PATH, '/api/health', '/api/health 从未被挂载过');
+});
+
+test('A: probeNetwork 用真实路由并如实返回延迟', async () => {
+  let requested = '';
+  const out = await probeNetwork(async (url) => {
+    requested = url;
+    return new Response('{}', { status: 200 });
+  });
+  assert.equal(requested, NETWORK_PROBE_PATH);
+  assert.equal(out.ok, true);
+  assert.equal(typeof out.latencyMs, 'number');
+
+  const down = await probeNetwork(async () => new Response('{}', { status: 404 }));
+  assert.equal(down.ok, false);
+});
+
+// ---------------- B. 进房前的能力探测 ----------------
+
+test('B: probeRealtime —— 200 可用 / 503 不可用 / 抛错不可用', async () => {
+  const ok = await probeRealtime(async () => new Response(JSON.stringify({ token: 't', model: 'm' }), { status: 200 }));
+  assert.equal(ok.available, true);
+  assert.equal(ok.ws, 'unknown');
+
+  const noKey = await probeRealtime(async () => new Response(JSON.stringify({ error: 'STEPFUN_NOT_CONFIGURED' }), { status: 503 }));
+  assert.equal(noKey.available, false);
+  assert.match(noKey.reason ?? '', /key/i);
+
+  const serverless = await probeRealtime(
+    async () => new Response(JSON.stringify({ token: 't', ws: 'unavailable' }), { status: 200 })
+  );
+  assert.equal(serverless.available, false);
+  assert.equal(serverless.ws, 'unavailable');
+  assert.match(serverless.reason ?? '', /WebSocket/);
+
+  const boom = await probeRealtime(async () => {
+    throw new Error('offline');
+  });
+  assert.equal(boom.available, false);
+  assert.equal(boom.latencyMs, null);
+});
+
+test('B: resolveDegradation —— 实时不可用 → 按键说话，且标记降级', () => {
+  const realtimeDown = resolveDegradation({ ...healthy, realtime: 'failed' });
+  assert.equal(realtimeDown.inputMode, 'asr');
+  assert.equal(realtimeDown.degraded, true);
+  assert.equal(realtimeDown.voiceEnabled, true, '语音降级不等于关语音');
+  assert.match(realtimeDown.reason, /实时语音不可用/);
+
+  const realtimeOk = resolveDegradation({ ...healthy, camera: 'ok', realtime: 'ok' });
+  assert.equal(realtimeOk.inputMode, 'realtime');
+  assert.equal(realtimeOk.degraded, false);
+
+  // 未知（没探过）按可用处理，不能因为缺字段就降级
+  assert.equal(resolveDegradation(healthy).inputMode, 'realtime');
+
+  // 网络整体不通时，浏览器识别优先于按键说话（ASR 也要走网络）
+  const offline = resolveDegradation({ ...healthy, network: 'failed', realtime: 'failed' });
+  assert.equal(offline.inputMode, 'webspeech');
+
+  // 麦克风不可用 → 纯文字，实时状态不该翻案
+  const noMic = resolveDegradation({ ...healthy, mic: 'failed', realtime: 'ok' });
+  assert.equal(noMic.inputMode, 'text');
+});
+
+// ---------------- C. UI 收敛 ----------------
+
+test('C: effectiveInputMode —— fallback 逐级降级，connecting 不闪降级', () => {
+  const caps = { asr: true, webSpeech: true };
+  assert.equal(effectiveInputMode('realtime', 'off', caps), 'realtime');
+  assert.equal(effectiveInputMode('realtime', 'connecting', caps), 'realtime');
+  assert.equal(effectiveInputMode('realtime', 'active', caps), 'realtime');
+  assert.equal(effectiveInputMode('realtime', 'fallback', caps), 'asr');
+  assert.equal(effectiveInputMode('realtime', 'fallback', { asr: false, webSpeech: true }), 'webspeech');
+  assert.equal(effectiveInputMode('realtime', 'fallback', { asr: false, webSpeech: false }), 'text');
+  // 已经是别的模式就不动它
+  assert.equal(effectiveInputMode('webspeech', 'fallback', caps), 'webspeech');
+  assert.equal(effectiveInputMode('text', 'active', caps), 'text');
+});
+
+test('C: RoomStage 消费 realtimeStatus，且实时链路下按键只抢话', () => {
+  const stage = read('components/RoomStage.tsx');
+  assert.ok(/snapshot\.realtimeStatus/.test(stage), '未读取 realtimeStatus');
+  assert.ok(/effectiveInputMode\(/.test(stage), '未按实时状态推导输入模式');
+  assert.ok(/inputMode: mode/.test(stage), '视图仍渲染进房时的死值');
+  // 抢话分支必须在 startUserAsr 之前 return（否则 UI 卡在 listening）
+  const barge = stage.slice(stage.indexOf('const handleVoiceInput'));
+  const realtimeGuard = barge.indexOf('if (realtimeActive)');
+  const asrCall = barge.indexOf('startUserAsr');
+  assert.ok(realtimeGuard >= 0, '缺少 realtimeActive 分支');
+  assert.ok(asrCall > realtimeGuard, 'realtimeActive 分支未在 ASR 之前生效');
+});
+
+test('C: DeviceCheck 进房前探测实时链路并写进 DeviceState', () => {
+  const dc = read('components/DeviceCheck.tsx');
+  assert.ok(/probeRealtime/.test(dc), '设备检测未探实时链路');
+  assert.ok(/realtime: realtimeStatus/.test(dc), 'onReady 未带 realtime 状态');
+  assert.ok(/实时语音不可用/.test(dc), '检测页未告知用户实时语音不可用');
+});
+
+// ---------------- D. serverless 语义 ----------------
+
+function tokenRes() {
+  const res: any = {
+    statusCode: 200,
+    body: undefined as unknown,
+    status(code: number) {
+      res.statusCode = code;
+      return res;
+    },
+    json(data: unknown) {
+      res.body = data;
+      return res;
+    },
+  };
+  return res;
+}
+
+const tokenReq = () => ({ method: 'POST', query: {}, headers: {}, url: '/api/realtime-token' }) as any;
+
+test('D: /api/realtime-token 在自建 Node 上声明 ws:proxy', async () => {
+  process.env.STEPFUN_API_KEY = 'sf-test-key';
+  delete process.env.VERCEL;
+  try {
+    const res = tokenRes();
+    await realtimeTokenHandler(tokenReq(), res);
+    assert.equal(res.statusCode, 200);
+    assert.equal(res.body.ws, 'proxy');
+    assert.ok(res.body.token, '未签发凭证');
+    assert.equal(JSON.stringify(res.body).includes('sf-test-key'), false, '响应里不许出现 key');
+  } finally {
+    delete process.env.STEPFUN_API_KEY;
+  }
+});
+
+test('D: /api/realtime-token 在 serverless 上声明 ws:unavailable', async () => {
+  process.env.STEPFUN_API_KEY = 'sf-test-key';
+  process.env.VERCEL = '1';
+  try {
+    const res = tokenRes();
+    await realtimeTokenHandler(tokenReq(), res);
+    assert.equal(res.statusCode, 200);
+    assert.equal(res.body.ws, 'unavailable');
+  } finally {
+    delete process.env.STEPFUN_API_KEY;
+    delete process.env.VERCEL;
+  }
+});
+
+test('D: 未配 key → 503 + fallback:push-to-talk（前端降级契约不变）', async () => {
+  delete process.env.STEPFUN_API_KEY;
+  const res = tokenRes();
+  await realtimeTokenHandler(tokenReq(), res);
+  assert.equal(res.statusCode, 503);
+  assert.equal(res.body.fallback, 'push-to-talk');
+});
+
+test('D: 客户端见到 ws:unavailable 直接判不可用，不建连', async () => {
+  let wsCreated = 0;
+  await assert.rejects(
+    RealtimeClient.create({
+      events: { onVadStart() {}, onVadStop() {}, onUserTranscript() {}, onError() {}, onClose() {} },
+      fetchFn: (async () =>
+        new Response(JSON.stringify({ token: 't', model: 'm', ws: 'unavailable' }), { status: 200 })) as typeof fetch,
+      wsFactory: () => {
+        wsCreated += 1;
+        throw new Error('不该建连');
+      },
+    }),
+    (err: unknown) => err instanceof RealtimeUnavailableError
+  );
+  assert.equal(wsCreated, 0, 'serverless 环境不该发起 WS 握手');
+});

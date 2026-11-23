@@ -103,7 +103,7 @@ export function resolveDegradation(state: DeviceState): Degradation {
     };
   }
   // 麦克风/网络都好，但实时语音这条链路本身不可用：
-  // 服务端没配 STEPFUN_API_KEY（token 端点 503），或当前部署没有 WS 代理（serverless）。
+  // 服务端没配 StepFun 语音 key（token 端点 503），或当前部署没有 WS 代理（serverless）。
   // 这时不能选 realtime —— 选它等于进房后必然失败一次再降级。
   if (state.realtime === 'failed') {
     return {
@@ -112,7 +112,7 @@ export function resolveDegradation(state: DeviceState): Degradation {
       visualScored: cameraOk,
       inputMode: 'asr',
       degraded: true,
-      reason: '实时语音不可用（服务端未配置 STEPFUN_API_KEY，或当前部署没有 WebSocket 代理），已降级为按键说话',
+      reason: '实时语音不可用（服务端未配置 StepFun 语音 key，或当前部署没有 WebSocket 代理），已降级为按键说话',
     };
   }
   return {
@@ -161,7 +161,7 @@ export interface RealtimeProbe {
  * 实时语音能力探测：POST /api/realtime-token。
  *
  * 这是唯一能在进房前判断「这条链路到底能不能用」的办法：
- * - 503 = 服务端没有 STEPFUN_API_KEY（前端拿到 fallback: 'push-to-talk'）
+ * - 503 = 服务端没有 StepFun 语音 key（前端拿到 fallback: 'push-to-talk'）
  * - 200 + ws:'unavailable' = 凭证能签，但当前部署没有 WS 代理（Vercel 等 serverless）
  * - 网络错误 = 当作不可用（进房后再试一次没有意义）
  */
@@ -177,7 +177,7 @@ export async function probeRealtime(
         available: false,
         ws: 'unknown',
         latencyMs,
-        reason: res.status === 503 ? '服务端未配置 STEPFUN_API_KEY' : `realtime-token HTTP ${res.status}`,
+        reason: res.status === 503 ? '服务端未配置 StepFun 语音 key' : `realtime-token HTTP ${res.status}`,
       };
     }
     let payload: { ws?: 'proxy' | 'unavailable'; model?: string } = {};

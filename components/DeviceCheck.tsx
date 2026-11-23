@@ -1,6 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
 import type { InterviewFormat } from '../types';
-import { MOBILE_HINTS, nextFacingMode, resolveDegradation, type DeviceState } from '../engine/deviceCheck';
 import {
   MOBILE_HINTS,
   nextFacingMode,

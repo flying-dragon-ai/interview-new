@@ -105,7 +105,14 @@ test('C9: 前端 0 key——客户端代码无任何密钥字面量或 key 读�
     const src = readFileSync(f, 'utf8');
     assert.ok(!/sk-[A-Za-z0-9]{20,}/.test(src), `${f} 含 API key 字面量`);
     assert.ok(!/process\.env\.[A-Z_]*(API_KEY|SECRET|TOKEN|PASSWORD)/.test(src), `${f} 读取服务端密钥环境变量`);
-    assert.ok(!/DEEPSEEK_API_KEY|STEPFUN_API_KEY/.test(src), `${f} 引用密钥环境变量名`);
+    // 设置页必须能写出「配置项名字」——那是表单字段名（提交给 /api/settings 的 values 键），
+    // 不是密钥值，也不是环境变量读取。只有 SettingsModal 允许出现这两个名字，
+    // 且它自己不许碰 process.env / import.meta.env。
+    if (f.endsWith('SettingsModal.tsx')) {
+      assert.ok(!/process\.env|import\.meta\.env/.test(src), '设置页读取了环境变量');
+    } else {
+      assert.ok(!/DEEPSEEK_API_KEY|STEPFUN_API_KEY/.test(src), `${f} 引用密钥环境变量名`);
+    }
   }
 });
 

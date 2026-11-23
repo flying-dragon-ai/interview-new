@@ -1,6 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
-import {
   getSettings,
   saveSettings,
   importModels,
@@ -20,7 +19,7 @@ import {
  *
  * 只负责「填 → 存 → 看状态」。密钥永不回显明文：
  * 已配置的项只显示掩码（如 sk-a••••••9f2c），输入框留空表示"不改"。
- * 保存后服务端立即把值写进 process.env，无需重启 dev server。
+ * 保存后服务端立即把值写进运行时环境，无需重启 dev server。
  */
 
 interface SettingsModalProps {
