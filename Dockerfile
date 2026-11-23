@@ -20,7 +20,8 @@ FROM deps AS build
 WORKDIR /app
 COPY . .
 # 跳过 check-functions：那是 Vercel 专属的 12 函数上限，容器部署没有这个约束
-RUN node scripts/check-secrets.mjs && npx vite build
+# 走 scripts/build.mjs：它会用 4096MB 堆重拉 node（默认堆 ~2.2GB，vite minify 会 OOM）
+RUN node scripts/check-secrets.mjs && node scripts/build.mjs
 
 # ---------- 生产依赖 ----------
 FROM node:24-bookworm-slim AS prod-deps

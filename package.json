@@ -6,7 +6,7 @@
   "packageManager": "pnpm@10.28.0",
   "scripts": {
     "dev": "vite",
-    "build": "node scripts/check-functions.mjs && vite build",
+    "build": "node scripts/check-functions.mjs && node scripts/build.mjs",
     "start": "node server/prod-api.ts",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
