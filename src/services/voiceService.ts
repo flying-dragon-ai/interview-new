@@ -111,6 +111,8 @@ export class VoiceService {
   // Web Speech TTS 兜底
   private utterance: SpeechSynthesisUtterance | null = null;
   private speaking = false;
+  /** WebSpeech 兜底链代数：stopPlayback/cancel 后旧链的 onend 不得再续播下一句 */
+  private speechChain = 0;
   private speakingListeners = new Set<(speaking: boolean) => void>();
 
   // 当前 ASR 回调
@@ -428,6 +430,10 @@ export class VoiceService {
       const synth = typeof window !== 'undefined' ? window.speechSynthesis : null;
       if (!synth) return resolve();
       this.stopPlayback();
+      // 真实浏览器在 speechSynthesis.cancel() 时会对当前 utterance 触发 onend；
+      // 旧链若不识别「已被打断」，会在 onend 里继续 synth.speak 下一句 —— barge-in 失效。
+      // 用代数守卫：链启动时快照，续播前比对；不等（被新链顶替/被打断）则就地收束。
+      const chain = this.speechChain;
 
       // Chrome 单句过长会被静默截断：按句切分逐段排队
       const chunks = text.match(/[^。！？；\n]+[。！？；\n]?/g)?.filter((c) => c.trim()) ?? [text];
@@ -439,6 +445,13 @@ export class VoiceService {
 
       let index = 0;
       const speakNext = () => {
+        if (this.speechChain !== chain) {
+          // 已被 barge-in / 新播报顶替：不再排队下一句，立即收束
+          this.utterance = null;
+          this.setSpeaking(false);
+          resolve();
+          return;
+        }
         if (index >= chunks.length) {
           this.utterance = null;
           this.setSpeaking(false);
@@ -484,6 +497,9 @@ export class VoiceService {
   }
 
   private stopPlayback(): void {
+    // 使旧 WebSpeech 兜底链失效：cancel() 会触发当前 utterance 的 onend，
+    // 旧链若继续 speakNext 会把被打断的台词接着读下去（见 speechChain 守卫）
+    this.speechChain += 1;
     if (typeof window !== 'undefined' && window.speechSynthesis) {
       try {
         window.speechSynthesis.cancel();

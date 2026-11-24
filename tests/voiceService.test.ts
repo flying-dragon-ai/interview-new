@@ -308,3 +308,59 @@ test('dispose 释放资源不抛错', async () => {
   voice.dispose();
   assert.ok(true);
 });
+
+// ---------- webspeech-tts 兜底链：barge-in 必须掐断整条链 ----------
+// 真实浏览器 speechSynthesis.cancel() 会对正在播报的 utterance 触发 onend；
+// 若链在 onend 里继续 speakNext，被打断台词的后续句子会被接着读出去（TC-04 失效）。
+
+class MockSynth {
+  static spoken: string[] = [];
+  current: MockUtterance | null = null;
+  speak(u: MockUtterance) {
+    MockSynth.spoken.push(u.text);
+    this.current = u;
+    u.onstart?.();
+  }
+  cancel() {
+    // 复刻真实浏览器：取消当前 utterance 并触发其 onend
+    const u = this.current;
+    this.current = null;
+    u?.onend?.();
+  }
+}
+
+class MockUtterance {
+  text: string;
+  lang = '';
+  rate = 1;
+  pitch = 1;
+  onstart: (() => void) | null = null;
+  onend: (() => void) | null = null;
+  onerror: (() => void) | null = null;
+  constructor(text: string) {
+    this.text = text;
+  }
+}
+
+test('TC-04/webspeech: barge-in 掐断兜底 TTS 链（cancel 触发 onend 后不得续播下一句）', async () => {
+  MockSynth.spoken = [];
+  const synth = new MockSynth();
+  (globalThis as any).window = { speechSynthesis: synth };
+  (globalThis as any).SpeechSynthesisUtterance = MockUtterance;
+  try {
+    const voice = new VoiceService({ inputMode: 'text', outputMode: 'webspeech-tts' });
+    const p = voice.speak('第一句话。第二句话。第三句话。', { voiceId: 'host-voice' });
+    await new Promise((r) => setTimeout(r, 10));
+    assert.equal(MockSynth.spoken.length, 1, '应先播第一句');
+    assert.ok(voice.isSpeaking(), '播报中');
+
+    voice.bargeIn();
+    assert.equal(MockSynth.spoken.length, 1, 'barge-in 后不得把被打断台词的下一句续播出去');
+    assert.equal(voice.isSpeaking(), false, 'barge-in 后应立即停止说话态');
+    await p; // 旧链的 promise 必须收束，不能悬挂
+    assert.equal(MockSynth.spoken.length, 1, 'await 收束过程中也不得续播');
+  } finally {
+    delete (globalThis as any).window;
+    delete (globalThis as any).SpeechSynthesisUtterance;
+  }
+});
