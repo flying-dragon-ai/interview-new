@@ -710,6 +710,9 @@ export class SessionController {
   private async requestReply(card: RoleCard, speakerKind: SpeakerKind): Promise<SpokenReply> {
     const reply = this.deps.generateReply ?? generateAIReply;
     const startedAt = Date.now();
+    let streamed = '';
+    let seenFirstChunk = false;
+    let lastStreamSetAt = 0;
     const phase = currentPhase(this.phaseRef, this.format, this.phaseConfig);
     const result = await reply(
       buildReplyParams({
@@ -731,7 +734,18 @@ export class SessionController {
         selfIntro: this.selfIntroText,
         panelDuty: this.panelDutyOf(card.id),
       }),
-      (chunk) => this.store.set({ streamingText: this.snap.streamingText + chunk }),
+      // 性能：streamingText 内容无 UI 消费（RoomStage 只取 Boolean），每个 SSE chunk
+      // 一次 store.set 会让整个房间树重渲一次。改为首 chunk 立刻翻转 streaming 态、
+      // 之后 120ms 合流一次；台词全文仍由 commitAiUtterance 落消息，不受影响。
+      (chunk) => {
+        streamed += chunk;
+        const now = Date.now();
+        if (!seenFirstChunk || now - lastStreamSetAt >= 120) {
+          seenFirstChunk = true;
+          lastStreamSetAt = now;
+          this.store.set({ streamingText: streamed });
+        }
+      },
     );
     const content = result.content?.trim();
     if (!content) throw new Error('空回复');

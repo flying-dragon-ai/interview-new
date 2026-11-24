@@ -100,6 +100,10 @@ export class VisionClient {
       // 自动播放被拦截时 readyState 仍可能就绪；不视为降级
     }
 
+    // 修复 start/stop 竞态：await video.play() 挂起期间 stop() 可能已执行
+    // （清掉 timer/listener/worker/video）。此后无条件 setInterval + addEventListener
+    // 会泄漏一个永远空转的 interval 和一个 document 级监听器。
+    if (this.stopped) return;
     this.pumpTimer = window.setInterval(this.pumpFrame, Math.max(50, Math.round(1000 / this.fps)));
     document.addEventListener('visibilitychange', this.onVisibility);
   }

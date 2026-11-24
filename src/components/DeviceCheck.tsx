@@ -170,10 +170,16 @@ const DeviceCheck: React.FC<DeviceCheckProps> = ({ onReady, onBack, format = 'lg
       analyser.fftSize = 512;
       ctx.createMediaStreamSource(stream).connect(analyser);
       const data = new Uint8Array(analyser.frequencyBinCount);
+      // 性能：RAF 60fps 整页 setState 重渲；音量条 ~10fps 足够
+      let lastLevelSet = 0;
       const loop = () => {
         analyser.getByteFrequencyData(data);
         const avg = data.reduce((a, b) => a + b, 0) / data.length;
-        setMicLevel(Math.min(100, Math.round((avg / 128) * 100)));
+        const now = performance.now();
+        if (now - lastLevelSet >= 100) {
+          lastLevelSet = now;
+          setMicLevel(Math.min(100, Math.round((avg / 128) * 100)));
+        }
         rafRef.current = requestAnimationFrame(loop);
       };
       loop();

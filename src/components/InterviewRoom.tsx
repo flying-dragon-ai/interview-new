@@ -91,7 +91,9 @@ const CountdownRing: React.FC<{ remainingMs: number; progress: number; label: st
   );
 };
 
-const Bubble: React.FC<{ msg: Message; streaming: boolean }> = ({ msg, streaming }) => {
+// React.memo：消息对象引用稳定（addMessage 只换数组不换元素），streaming 是布尔；
+// 每 chunk 的 store.set 触发全房间重渲时，几百条历史气泡不再逐条重建
+const Bubble: React.FC<{ msg: Message; streaming: boolean }> = React.memo(({ msg, streaming }) => {
   const isUser = msg.senderId === 'user';
   const isSystem = msg.type === 'system';
   if (isSystem) {
@@ -137,7 +139,7 @@ const Bubble: React.FC<{ msg: Message; streaming: boolean }> = ({ msg, streaming
       </div>
     </div>
   );
-};
+});
 
 const InterviewRoom: React.FC<InterviewRoomProps> = (props) => {
   const {
