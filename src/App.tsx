@@ -114,6 +114,8 @@ const App: React.FC = () => {
     startedAt: number,
     visualRows: VisualFeatureRow[] = []
   ) => {
+    // 竞态守卫：重试/重启后旧请求晚归不得覆盖新报告（旧 setReport 会落在新会话的 FINISHED 屏）
+    const runId = (finishRunRef.current += 1);
     setState((prev) => ({ ...prev, status: 'FINISHED' }));
     setFinishedMessages(history);
     setFinishedEvents(events);
@@ -145,10 +147,10 @@ const App: React.FC = () => {
           void saveReport({ sessionId, report: generated });
         }
       }
-      setReport(generated);
+      if (finishRunRef.current === runId) setReport(generated);
     } catch (e) {
       console.error('面后报告生成失败:', e);
-      setFeedbackError(true);
+      if (finishRunRef.current === runId) setFeedbackError(true);
     }
 
     if (sessionId) void updateSessionStatus(sessionId, 'FINISHED');
@@ -157,7 +159,10 @@ const App: React.FC = () => {
 
   const handleDeleteRecords = async (id: number): Promise<boolean> => deleteSession(id);
 
+  // 报告生成竞态守卫：每次 finishSimulation 自增，晚归的旧请求不得覆盖新结果
+  const finishRunRef = useRef(0);
   const restart = () => {
+    finishRunRef.current += 1; // 使在途的旧报告请求失效
     if (sessionId && state.status === 'DISCUSSING') {
       void updateSessionStatus(sessionId, 'FINISHED');
     }

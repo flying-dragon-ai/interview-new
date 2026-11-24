@@ -17,6 +17,7 @@ import {
 import { DEFAULT_CATALOG, findSku, getCatalog, resetCatalogCache } from '../api/_lib/payCatalog.ts';
 import { tokenEquals } from '../api/_lib/http.ts';
 import { newOutTradeNo } from '../api/_lib/payStore.ts';
+import { setPoolForTesting } from '../api/_lib/db.ts';
 import payHandler from '../api/pay.ts';
 
 /**
@@ -421,4 +422,53 @@ test('tokenEquals：常数时间比较，长度不等直接 false', () => {
   assert.ok(tokenEquals('admin-secret-token', 'admin-secret-token'), '相同令牌必须通过');
   assert.equal(tokenEquals('admin-secret-tokeN', 'admin-secret-token'), false, '内容不同必须拒绝');
   assert.equal(tokenEquals('short', 'a-much-longer-token'), false, '长度不等不得抛异常');
+});
+
+// ---------------------------------------------------------------- 主动查单退款保护
+
+test('query：查单返回带退款痕迹 → 不回写 PAID（不把退款单翻回已支付）', async () => {
+  const saved = { ...process.env };
+  process.env.ALIPAY_APP_ID = '2021000000000000';
+  process.env.ALIPAY_PRIVATE_KEY = PRIVATE_PEM;
+  process.env.ALIPAY_PUBLIC_KEY = PUBLIC_PEM;
+  process.env.DATABASE_URL = 'postgresql://test:test@localhost:5432/test';
+  const sqls: string[] = [];
+  const pool: any = {
+    query: async (sql: string) => {
+      sqls.push(String(sql));
+      if (/SELECT \* FROM pay_orders WHERE out_trade_no/.test(String(sql))) {
+        return { rows: [{ id: 1, out_trade_no: 'Q1', status: 'REFUNDED', total_amount: '9.90', refunded_amount: '9.90' }] };
+      }
+      return { rows: [], rowCount: 1 };
+    },
+  };
+  setPoolForTesting(pool);
+  const originalFetch = globalThis.fetch;
+  // 查单返回 TRADE_SUCCESS 但带 refund_fee —— 老谓词漏判该字段
+  globalThis.fetch = (async () =>
+    new Response(
+      JSON.stringify({
+        alipay_trade_query_response: {
+          code: '10000',
+          trade_status: 'TRADE_SUCCESS',
+          trade_no: 'T1',
+          refund_fee: '9.90',
+        },
+      }),
+      { status: 200 }
+    )) as any;
+  try {
+    const res = mockRes();
+    await payHandler(mockReq({ query: { action: 'query', out_trade_no: 'Q1' } }), res);
+    assert.equal(res.statusCode, 200, JSON.stringify(res.body));
+    assert.ok(!sqls.some((s) => /SET status = 'PAD'|SET status = 'PAID'/.test(s)), '带退款痕迹的查单结果不得 markPaid（REFUNDED 会被翻回 PAID）');
+    assert.ok(
+      sqls.some((s) => /WHEN status IN \('PAID', 'REFUNDED', 'PARTIAL_REFUNDED'\)/.test(s)),
+      '应走 recordTradeStatus 的状态保护分支'
+    );
+  } finally {
+    globalThis.fetch = originalFetch;
+    Object.assign(process.env, saved);
+    setPoolForTesting(null);
+  }
 });

@@ -217,7 +217,11 @@ export default async function handler(request: VercelRequest, response: VercelRe
       if (isDatabaseConfigured() && remote.code === '10000') {
         const tradeStatus = String(remote.trade_status ?? '');
         const pool = getPool();
-        if (PAID_STATUSES.has(tradeStatus) && !remote.out_biz_no && !remote.gmt_refund) {
+        // 与 handleNotify 的 isRefundEvent 同谓词（out_biz_no / gmt_refund / refund_fee）：
+        // 查单返回带退款痕迹的 TRADE_SUCCESS 不能再走 markPaidIdempotent——
+        // 它的 WHERE status <> 'PAID' 会把 REFUNDED/PARTIAL_REFUNDED 翻回 PAID
+        const isRefundEvent = Boolean(remote.out_biz_no || remote.gmt_refund || remote.refund_fee);
+        if (PAID_STATUSES.has(tradeStatus) && !isRefundEvent) {
           await markPaidIdempotent(pool, {
             outTradeNo,
             tradeNo: String(remote.trade_no ?? ''),

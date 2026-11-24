@@ -98,3 +98,11 @@ test('App：进房防重入（双击不重复建会话）+ 报告重试携带视
     '重试未携带视觉行（视觉维度会静默降级）'
   );
 });
+
+test('App：报告生成竞态守卫（旧请求晚归不得覆盖新报告）', () => {
+  const app = read('src/App.tsx');
+  assert.ok(/finishRunRef/.test(app), '缺少报告竞态守卫 ref');
+  assert.ok(/const runId = \(finishRunRef\.current \+= 1\);/.test(app), 'finishSimulation 未登记 runId');
+  assert.ok(/if \(finishRunRef\.current === runId\) setReport\(generated\)/.test(app), 'setReport 未比对 runId');
+  assert.ok(/restart[\s\S]{0,120}finishRunRef\.current \+= 1/.test(app), 'restart 未使在途请求失效');
+});
