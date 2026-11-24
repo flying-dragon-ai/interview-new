@@ -50,7 +50,7 @@
 ## 核心能力
 
 - **全双工实时语音**：StepFun Realtime（server_vad 自动断句、barge-in 抢话）；回声消除防止 AI 外放骗过自己的 VAD（[src/services/echoSuppressor.ts](src/services/echoSuppressor.ts)）。未配置时自动降级 Web Speech → 文字。
-- **发言权调度**：打分公式分配发言 + 打断规则 + 用户保护，事件全量落库（[src/engine/scheduler.ts](src/engine/scheduler.ts)）。
+- **发言权调度**：打分公式分配发言 + 打断规则 + 用户保护，事件全量落库（[src/engine/turnTaking.ts](src/engine/turnTaking.ts)）。
 - **摄像头本地分析**：MediaPipe FaceLandmarker 在 Web Worker 内推理，每秒一条聚合特征，**原始视频 0 字节上传**（[src/vision/](src/vision/)）。
 - **数据驱动角色**：12 张角色卡（音色 / 形象 / 策略 / 性格约束），13 个 3D 形象（GLB）+ 音色绑定（[src/data/roleCards.ts](src/data/roleCards.ts)）。
 - **证据可溯源报告**：规则引擎实算维度分 + LLM 语义分析，每条评分可定位到原话与上下文（[src/engine/evidenceLocator.ts](src/engine/evidenceLocator.ts)）。

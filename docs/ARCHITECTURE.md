@@ -32,7 +32,7 @@
 | 目录 | 职责 | 关键模块 |
 |---|---|---|
 | `src/components/` | 页面组件（四状态：配置/设备检测/房间/报告） | SetupForm · DeviceCheck · RoomStage · InterviewRoom · ReportView · SettingsModal · CertificateSection |
-| `src/engine/` | 纯逻辑，无 IO，前后端共享 | phaseEngine（四阶段倒计时）· scheduler（发言权调度）· scoring / reportEngine（打分）· roster / roleSelector（角色）· privacy · deviceCheck · trajectory |
+| `src/engine/` | 纯逻辑，无 IO，前后端共享 | phaseEngine（四阶段倒计时）· turnTaking（发言权调度）· scoring / reportEngine（打分）· roster / roleSelector（角色）· privacy · deviceCheck · trajectory；scheduler / discussionPlan / panelTurn 为 PRD 参考实现，由 tests/prd 行为断言守护 |
 | `src/services/` | 浏览器 IO 与语音链路 | geminiService（/api/llm 客户端）· realtimeClient（StepFun Realtime）· voiceService / voiceLanes（realtime→Web Speech→文字降级）· echoSuppressor（全双工回声消除）· realtimeVoiceRouter |
 | `src/session/` | 会话编排 | sessionController（状态机）· sessionStore · saveQueue（落库队列）· useSession · transcript |
 | `src/data/` | 数据驱动内容 | topicBank（LGD 精选题库）· roleCards（12 张角色卡）· interviewerCards · llmProviders · avatars / avatarModels |
@@ -51,7 +51,7 @@
 1. **配置**（IDLE）：SetupForm 收集公司/岗位/模式；LGD 题目由 `pickTopic()` 从精选题库抽取，
    Panel 题目在自我介绍后由 LLM 按岗位即时生成（STAR 结构化）。
 2. **设备检测**（PREPARING）：麦克风/摄像头/扬声器/网络四连检 + 数据同意开关（engine/deviceCheck · privacy）。
-3. **房间**（DISCUSSING）：phaseEngine 倒计时驱动四阶段；scheduler 按打分公式分配发言权，
+3. **房间**（DISCUSSING）：phaseEngine 倒计时驱动四阶段；turnTaking 按打分公式分配发言权，
    支持抢话（barge-in）与用户保护；语音三通道降级（Realtime 全双工 → Web Speech → 文字）。
 4. **报告**（FINISHED）：规则引擎实算维度分 + LLM 语义分析（/api/sessions/:id/analyze），
    evidence 引用可定位到原话（engine/evidenceLocator）；可选链上铸证（报告哈希 → Monad）。
