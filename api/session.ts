@@ -1,7 +1,7 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { getPool, isDatabaseConfigured } from './_lib/db.ts';
 import { insertSessionAdaptive, deleteSessionCascade } from './_lib/schema.ts';
-import { resolveRoleCards } from '../engine/roleSelector.ts';
+import { resolveRoleCards } from '../src/engine/roleSelector.ts';
 import { WALLET_ADDRESS_RE, normalizeWalletAddress } from './_lib/wallet.ts';
 
 /**

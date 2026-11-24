@@ -1,14 +1,14 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { ROLE_CARDS } from '../data/roleCards.ts';
-import { HOST_CARD } from '../data/interviewerCards.ts';
-import { autoSelectPanel, validatePanelSelection } from '../engine/roleSelector.ts';
-import { RealtimeClient, type RealtimeClientOptions, type RealtimeEvents, type WsLike } from '../services/realtimeClient.ts';
-import { RealtimePlayback } from '../services/realtimePlayback.ts';
-import { RealtimeVoiceRouter } from '../services/realtimeVoiceRouter.ts';
-import { resolveVoiceBinding } from '../services/voiceBinding.ts';
+import { ROLE_CARDS } from '../src/data/roleCards.ts';
+import { HOST_CARD } from '../src/data/interviewerCards.ts';
+import { autoSelectPanel, validatePanelSelection } from '../src/engine/roleSelector.ts';
+import { RealtimeClient, type RealtimeClientOptions, type RealtimeEvents, type WsLike } from '../src/services/realtimeClient.ts';
+import { RealtimePlayback } from '../src/services/realtimePlayback.ts';
+import { RealtimeVoiceRouter } from '../src/services/realtimeVoiceRouter.ts';
+import { resolveVoiceBinding } from '../src/services/voiceBinding.ts';
 import { SessionController, type SessionDeps } from '../src/session/sessionController.ts';
-import type { RoleCard, SimulationState } from '../types.ts';
+import type { RoleCard, SimulationState } from '../src/types.ts';
 
 /**
  * 多角色全双工：耳会话只听，嘴会话按音色去重播报。

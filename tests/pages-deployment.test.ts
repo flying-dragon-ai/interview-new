@@ -12,7 +12,7 @@ const target = 'https://interview-practice-77.vercel.app/';
 
 test('root mounts the practice app and legacy HTML preserves query and fragment', () => {
   assert.match(homepage, /id="root"/);
-  assert.match(homepage, /src="\/app-entry\.tsx"/);
+  assert.match(homepage, /src="\/src\/main\.tsx"/);
   assert.ok(!homepage.includes('./app.html'));
   const legacy = readFileSync('app.html', 'utf8');
   let redirected = '';
@@ -46,7 +46,7 @@ test('Pages root and old app.html links redirect to the full practice homepage',
   const app = readFileSync(join(root, 'dist/app.html'), 'utf8');
   assert.equal(index, app);
   assert.match(app, /http-equiv="refresh"/);
-  assert.ok(!app.includes('app-entry.tsx'));
+  assert.ok(!app.includes('src/main.tsx'));
   let redirected = '';
   runInNewContext(app.match(/<script>([\s\S]*?)<\/script>/)![1], {
     URL,

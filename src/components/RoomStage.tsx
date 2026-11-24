@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import type { GameEvent, InterviewFormat, InterviewerCard, Message, RoleCard, SimulationState, VisualFeatureRow } from '../types';
-import { useSession } from '../src/session/useSession';
+import { useSession } from '../session/useSession';
 import { buildRoomView } from '../engine/roomView';
 import { effectiveInputMode, type InputMode } from '../engine/inputMode';
 import InterviewRoom from './InterviewRoom';

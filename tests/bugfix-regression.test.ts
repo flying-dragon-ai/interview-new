@@ -11,12 +11,12 @@ import avatarsHandler from '../api/avatars.ts';
 import llmHandler from '../api/llm.ts';
 import sessionHandler from '../api/session.ts';
 import { SessionController, type SessionDeps } from '../src/session/sessionController.ts';
-import { ROLE_CARDS } from '../data/roleCards.ts';
-import type { SimulationState } from '../types.ts';
-import type { ReplyParams, ReplyResult } from '../services/geminiService.ts';
-import { RealtimeClient } from '../services/realtimeClient.ts';
-import { RealtimePlayback } from '../services/realtimePlayback.ts';
-import { VoiceLanePool, isFatalLaneError } from '../services/voiceLanes.ts';
+import { ROLE_CARDS } from '../src/data/roleCards.ts';
+import type { SimulationState } from '../src/types.ts';
+import type { ReplyParams, ReplyResult } from '../src/services/geminiService.ts';
+import { RealtimeClient } from '../src/services/realtimeClient.ts';
+import { RealtimePlayback } from '../src/services/realtimePlayback.ts';
+import { VoiceLanePool, isFatalLaneError } from '../src/services/voiceLanes.ts';
 import { createStringFieldReader } from '../api/_lib/jsonStream.ts';
 
 /**
@@ -507,7 +507,7 @@ test('缺陷回归 · 嘴分路：server_error 后分路仍在池中，invalid_r
 // ---------- 组件层（静态接线断言） ----------
 
 test('缺陷回归 · DeviceCheck：麦克风流与摄像头流分开持有，卸载时两条都停', () => {
-  const dc = read('components/DeviceCheck.tsx');
+  const dc = read('src/components/DeviceCheck.tsx');
   assert.ok(/micStreamRef/.test(dc) && /cameraStreamRef/.test(dc), '麦克风/摄像头必须分别持有流引用');
   assert.ok(
     /micStreamRef\.current\?\.getTracks\(\)\.forEach\(\(t\) => t\.stop\(\)\)/.test(dc) &&
@@ -518,13 +518,13 @@ test('缺陷回归 · DeviceCheck：麦克风流与摄像头流分开持有，�
 });
 
 test('缺陷回归 · 房间：ASR 最终转写不得写两遍', () => {
-  const panel = read('components/RoomStage.tsx') + read('src/session/sessionController.ts');
+  const panel = read('src/components/RoomStage.tsx') + read('src/session/sessionController.ts');
   assert.ok(/asrFinalRef/.test(panel), '缺少 ASR 最终转写去重标记');
   assert.ok(/finalText !== asrFinalRef\.current/.test(panel), '停止录音时不得重复追加已由回调写入的转写');
 });
 
 test('SetupForm: 题目由题型选定，进入前不提前揭题', () => {
-  const setup = read('components/SetupForm.tsx');
+  const setup = read('src/components/SetupForm.tsx');
   assert.ok(!/<textarea|<select/.test(setup));
   assert.match(setup, /pickTopic\(topicType/);
   assert.match(setup, /topic: format === 'lgd' \? entry.prompt/);

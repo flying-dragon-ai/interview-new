@@ -1,5 +1,5 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
-import type { GameEvent } from '../types';
+import type { GameEvent } from '../src/types';
 import { getPool, isDatabaseConfigured } from './_lib/db.ts';
 
 /**

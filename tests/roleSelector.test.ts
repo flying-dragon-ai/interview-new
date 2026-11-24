@@ -1,8 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { ROLE_CARDS, inferIndustry } from '../data/roleCards.ts';
-import { autoSelectRoles, validateSelection, resolveRoleCards } from '../engine/roleSelector.ts';
-import { AVATAR_PRESETS, avatarIndustryCount } from '../data/avatars.ts';
+import { ROLE_CARDS, inferIndustry } from '../src/data/roleCards.ts';
+import { autoSelectRoles, validateSelection, resolveRoleCards } from '../src/engine/roleSelector.ts';
+import { AVATAR_PRESETS, avatarIndustryCount } from '../src/data/avatars.ts';
 
 test('PRD 4.1.8: 12 张角色卡、≥8 预设形象、≥4 行业', () => {
   assert.equal(ROLE_CARDS.length, 12);

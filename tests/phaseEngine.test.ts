@@ -22,7 +22,7 @@ import {
   LGD_PHASES,
   PANEL_PHASES,
   type PhaseConfig,
-} from '../engine/phaseEngine.ts';
+} from '../src/engine/phaseEngine.ts';
 
 /** 测试用短时长配置 */
 const config: PhaseConfig = {

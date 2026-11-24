@@ -48,13 +48,10 @@ COPY --from=build /app/dist ./dist
 COPY package.json ./
 COPY api ./api
 COPY server ./server
-COPY types.ts ./
-# engine/ data/ services/ 是服务端闭包的一部分：api/_lib/llmRoute.ts 值导入 ../../data/roleCards.ts，
-# api/session.ts 值导入 engine/roleSelector.ts，engine/roleSelector.ts 值导入 services/voiceBinding.ts。
-# 漏掉任何一个，第一个 /api/llm 请求就 ERR_MODULE_NOT_FOUND。
-COPY engine ./engine
-COPY data ./data
-COPY services/voiceBinding.ts ./services/voiceBinding.ts
+# src/ 是前后端共享源码：api/_lib/llmRoute.ts 值导入 ../../src/data/roleCards.ts，
+# api/session.ts 值导入 ../src/engine/roleSelector.ts，后者值导入 ../services/voiceBinding.ts。
+# 整树拷贝保证服务端闭包完整（源码体积相对 node_modules 可忽略），漏一个模块第一个 /api/llm 就 ERR_MODULE_NOT_FOUND。
+COPY src ./src
 # 非 root 运行；api/ 只读，产物只读，写操作全部走数据库
 USER node
 

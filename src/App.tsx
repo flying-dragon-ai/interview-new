@@ -6,14 +6,14 @@ import ReportView from './components/ReportView';
 import PrivacyPolicy from './components/PrivacyPolicy';
 import SettingsModal from './components/SettingsModal';
 import WalletButton from './components/WalletButton';
-import { useWalletIdentity } from './src/wallet/context';
+import { useWalletIdentity } from './wallet/context';
 import type { GameEvent, InterviewFormat, InterviewerCard, Message, RoleCard, SimulationState, VisualFeatureRow } from './types';
 import { interviewerToRoleCard } from './engine/roster';
 import type { InterviewReport } from './engine/reportEngine';
 import { REPORT_LOADING_HINT, REPORT_LOADING_TEXT } from './engine/reportCopy';
 import type { InputMode } from './engine/inputMode';
 import { generateInterviewReport } from './services/geminiService';
-import { createSession, updateSessionStatus, deleteSession, saveReport, triggerAnalyze } from './src/api';
+import { createSession, updateSessionStatus, deleteSession, saveReport, triggerAnalyze } from './api';
 
 /**
  * 应用主流程（PRD 1. 整体流程总览）

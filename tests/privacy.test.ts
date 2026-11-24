@@ -25,7 +25,7 @@ function walk(dir: string, exts: string[]): string[] {
   return out;
 }
 
-const CLIENT_DIRS = ['components', 'services', 'src', 'data', 'engine'];
+const CLIENT_DIRS = ['src'];
 const clientFiles = CLIENT_DIRS.flatMap((d) => walk(join(ROOT, d), ['.ts', '.tsx']));
 
 test('C3: 原始视频 0 字节上传——前端无视频上传/发送代码', () => {
@@ -39,7 +39,7 @@ test('C3: 原始视频 0 字节上传——前端无视频上传/发送代码', 
 });
 
 test('C4: 原始音频默认不保存——录音仅用于 ASR 提交，不落库', () => {
-  const voice = read('services/voiceService.ts');
+  const voice = read('src/services/voiceService.ts');
   // MediaRecorder 只请求音频
   const audioOnly = /getUserMedia\(\s*\{\s*audio:\s*true\s*\}\s*\)/.test(voice);
   assert.ok(audioOnly, 'ASR 录音未限定为 audio only');
@@ -63,10 +63,10 @@ test('C3/C4: 视觉特征只上传数值与枚举——无图像/base64/画布�
   // 上传 payload 仅由每秒一行的聚合数值/枚举构成
   const api = read('src/api.ts');
   const saveVisual = api.slice(api.indexOf('saveVisualFeatures'));
-  assert.ok(/rows: import\('\.\.\/types'\)\.VisualFeatureRow\[\]/.test(saveVisual), 'saveVisualFeatures 未限定为聚合行');
+  assert.ok(/rows: import\('\.\/types'\)\.VisualFeatureRow\[\]/.test(saveVisual), 'saveVisualFeatures 未限定为聚合行');
   // 视觉特征行只含数值与情绪枚举（types.ts 结构断言）
   // 视觉特征行结构不含任何图像字段
-  const types = read('types.ts');
+  const types = read('src/types.ts');
   const rowType = types.slice(types.indexOf('interface VisualFeatureRow'), types.indexOf('interface VisualStats'));
   for (const banned of ['image', 'blob', 'base64', 'frame', 'bitmap', 'canvas', 'snapshot']) {
     assert.ok(!new RegExp(`\\\\b${banned}\\\\b`, 'i').test(rowType), `VisualFeatureRow 出现图像字段 ${banned}`);
@@ -79,21 +79,21 @@ test('4.1.9: 同意门控——转写/事件/报告落库均需 consentSaveTrans
   const controller = read('src/session/sessionController.ts');
   const saveCalls = controller.match(/if \(this\.deps\.consentSaveTranscript && this\.deps\.sessionId\)/g) ?? [];
   assert.ok(saveCalls.length >= 2, '落库缺少同意门控（消息/事件）');
-  const app = read('App.tsx');
+  const app = read('src/App.tsx');
   assert.ok(/consent/.test(app), 'App 未传递 consent');
   // 报告保存同样需要同意
   assert.ok(/if \(sessionId && consent\)[\s\S]{0,120}saveReport/.test(app), '报告落库缺少同意门控');
 });
 
 test('C7: 形象合规——全部为风格化虚拟形象（dicebear），无真实姓名/肖像', () => {
-  const avatars = read('data/avatars.ts');
+  const avatars = read('src/data/avatars.ts');
   const urls = avatars.match(/asset_url: '([^']+)'/g) ?? [];
   assert.equal(urls.length, 13); // 12 候选人预设 + host_01 主持面试官（阵型 A）
   for (const u of urls) {
     assert.ok(/api\.dicebear\.com/.test(u), `非风格化形象来源: ${u}`);
   }
   // 角色名为虚构职称，不含真实名人
-  const roleNames = [...read('data/roleCards.ts').matchAll(/name: '([^']+)'/g)].map((m) => m[1]);
+  const roleNames = [...read('src/data/roleCards.ts').matchAll(/name: '([^']+)'/g)].map((m) => m[1]);
   assert.ok(roleNames.length >= 12);
   for (const n of roleNames) {
     assert.ok(!/马斯克|乔布斯|马云|马化腾|雷军|爱因斯坦/.test(n), `疑似真实人物: ${n}`);
@@ -126,14 +126,14 @@ test('C9: 服务端 key 仅经 env 读取（api/_lib）', () => {
 });
 
 test('4.1.9: 隐私政策覆盖数据用途/期限/第三方 API（DeepSeek/StepFun）', () => {
-  const policy = read('components/PrivacyPolicy.tsx');
+  const policy = read('src/components/PrivacyPolicy.tsx');
   for (const kw of ['DeepSeek', 'StepFun', '保存期限', '删除', '不保存']) {
     assert.ok(policy.includes(kw), `隐私政策缺少「${kw}」说明`);
   }
 });
 
 test('C8: 报告规则引擎性能——200 条发言 < 1s（≤30s 预算的规则部分）', async () => {
-  const { buildReport } = await import('../engine/reportEngine.ts');
+  const { buildReport } = await import('../src/engine/reportEngine.ts');
   const transcripts = Array.from({ length: 200 }, (_, i) => ({
     id: String(i),
     senderId: i % 3 === 0 ? 'user' : `ai${i % 3}`,

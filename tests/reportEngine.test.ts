@@ -1,8 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { buildReport, computeRuleMetrics, collectEvidence, thresholdScore } from '../engine/reportEngine.ts';
-import { LGD_WEIGHTS, PANEL_WEIGHTS, scoreBand } from '../engine/scoring.ts';
-import type { Message } from '../types.ts';
+import { buildReport, computeRuleMetrics, collectEvidence, thresholdScore } from '../src/engine/reportEngine.ts';
+import { LGD_WEIGHTS, PANEL_WEIGHTS, scoreBand } from '../src/engine/scoring.ts';
+import type { Message } from '../src/types.ts';
 
 const msg = (id: string, senderId: string, content: string, startMs: number, endMs: number): Message => ({
   id,

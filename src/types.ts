@@ -96,7 +96,7 @@ export interface AvatarPreset {
 
 /**
  * 角色的文生 3D 模型条目（Hyper3D / Rodin Gen-2.5 生成）
- * 由 scripts/gen-avatar-models.mjs 写入 data/avatarModels.ts；美术设定见 data/avatar3dCharacters.ts。
+ * 由 scripts/gen-avatar-models.mjs 写入 src/data/avatarModels.ts；美术设定见 src/data/avatar3dCharacters.ts。
  */
 export interface AvatarModelEntry {
   id: string;

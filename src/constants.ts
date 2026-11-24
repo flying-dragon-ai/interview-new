@@ -2,7 +2,7 @@ import { USER_INFO } from './data/userInfo';
 /**
  * 前端常量（v0.7-tow）
  * - SYSTEM_PROMPT_BASE 与角色性格 prompt 资产已全部迁入服务端 api/_lib/prompts.ts（PRD F.0）
- * - 角色卡统一由 data/roleCards.ts 提供（12 张，数据驱动）
+ * - 角色卡统一由 src/data/roleCards.ts 提供（12 张，数据驱动）
  */
 
 export { USER_INFO };

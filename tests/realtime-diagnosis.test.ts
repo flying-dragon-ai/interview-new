@@ -8,9 +8,9 @@ import {
   probeRealtime,
   resolveDegradation,
   type DeviceState,
-} from '../engine/deviceCheck.ts';
-import { effectiveInputMode } from '../engine/inputMode.ts';
-import { RealtimeClient, RealtimeUnavailableError, type WsLike } from '../services/realtimeClient.ts';
+} from '../src/engine/deviceCheck.ts';
+import { effectiveInputMode } from '../src/engine/inputMode.ts';
+import { RealtimeClient, RealtimeUnavailableError, type WsLike } from '../src/services/realtimeClient.ts';
 import realtimeTokenHandler from '../api/realtime-token.ts';
 
 /** 只用来模拟"握手就被上游关掉"的假 WS（同时记录上行帧） */
@@ -146,7 +146,7 @@ test('C: effectiveInputMode —— fallback 逐级降级，connecting 不闪降�
 });
 
 test('C: RoomStage 消费 realtimeStatus，且实时链路下按键只抢话', () => {
-  const stage = read('components/RoomStage.tsx');
+  const stage = read('src/components/RoomStage.tsx');
   assert.ok(/snapshot\.realtimeStatus/.test(stage), '未读取 realtimeStatus');
   assert.ok(/effectiveInputMode\(/.test(stage), '未按实时状态推导输入模式');
   assert.ok(/inputMode: mode/.test(stage), '视图仍渲染进房时的死值');
@@ -159,7 +159,7 @@ test('C: RoomStage 消费 realtimeStatus，且实时链路下按键只抢话', (
 });
 
 test('C: DeviceCheck 进房前探测实时链路并写进 DeviceState', () => {
-  const dc = read('components/DeviceCheck.tsx');
+  const dc = read('src/components/DeviceCheck.tsx');
   assert.ok(/probeRealtime/.test(dc), '设备检测未探实时链路');
   assert.ok(/realtime: realtimeStatus/.test(dc), 'onReady 未带 realtime 状态');
   assert.ok(/实时语音不可用/.test(dc), '检测页未告知用户实时语音不可用');
@@ -288,7 +288,7 @@ test('D: STEPFUN_REALTIME_MODEL 可切模型（不同 key 的额度按模型开�
 });
 
 test('D: 429（并发槽满）延迟重开一次，不把分路整场摘掉', async () => {
-  const { VoiceLanePool } = await import('../services/voiceLanes.ts');
+  const { VoiceLanePool } = await import('../src/services/voiceLanes.ts');
   let attempts = 0;
   let errSink: ((e: { code: string; message: string }) => void) | null = null;
   let closeSink: (() => void) | null = null;

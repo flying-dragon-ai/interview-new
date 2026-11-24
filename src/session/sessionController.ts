@@ -1,5 +1,5 @@
-import type { GameEvent, InterviewFormat, Message, PhaseId, RoleCard, SimulationState, VisualFeatureRow } from '../../types.ts';
-import { USER_INFO } from '../../data/userInfo.ts';
+import type { GameEvent, InterviewFormat, Message, PhaseId, RoleCard, SimulationState, VisualFeatureRow } from '../types.ts';
+import { USER_INFO } from '../data/userInfo.ts';
 import {
   tickPhase,
   advancePhaseByKeyword,
@@ -12,7 +12,7 @@ import {
   type PhaseConfig,
   type PhaseState,
   getPhaseDefs,
-} from '../../engine/phaseEngine.ts';
+} from '../engine/phaseEngine.ts';
 import {
   createTurnState,
   selectNextSpeaker,
@@ -23,17 +23,17 @@ import {
   registerUserMissedTurn,
   INTERRUPT_RULES,
   type TurnTakingState,
-} from '../../engine/turnTaking.ts';
-import { extractKeyPoints } from '../../engine/keyPoints.ts';
-import { KeyPointTracker } from '../../engine/keyPointTracker.ts';
-import { buildOpeningOrder } from '../../engine/openingOrder.ts';
-import { estimateSpeechMs, playbackFallbackMs, userReplyDelayMs } from '../../engine/speechRate.ts';
-import { generateAIReply, type ReplyParams, type ReplyResult } from '../../services/geminiService.ts';
-import { VoiceService } from '../../services/voiceService.ts';
-import { RealtimeClient, type RealtimeClientOptions } from '../../services/realtimeClient.ts';
-import type { VoiceLanePool, VoiceLanePoolOptions } from '../../services/voiceLanes.ts';
-import { RealtimeVoiceRouter } from '../../services/realtimeVoiceRouter.ts';
-import { HOST_CARD, isHostCard } from '../../data/interviewerCards.ts';
+} from '../engine/turnTaking.ts';
+import { extractKeyPoints } from '../engine/keyPoints.ts';
+import { KeyPointTracker } from '../engine/keyPointTracker.ts';
+import { buildOpeningOrder } from '../engine/openingOrder.ts';
+import { estimateSpeechMs, playbackFallbackMs, userReplyDelayMs } from '../engine/speechRate.ts';
+import { generateAIReply, type ReplyParams, type ReplyResult } from '../services/geminiService.ts';
+import { VoiceService } from '../services/voiceService.ts';
+import { RealtimeClient, type RealtimeClientOptions } from '../services/realtimeClient.ts';
+import type { VoiceLanePool, VoiceLanePoolOptions } from '../services/voiceLanes.ts';
+import { RealtimeVoiceRouter } from '../services/realtimeVoiceRouter.ts';
+import { HOST_CARD, isHostCard } from '../data/interviewerCards.ts';
 import { saveMessage, saveEvents } from '../api.ts';
 import { VisionClient } from '../vision/visionClient.ts';
 import { createSessionStore, makeInitialSnapshot, type SessionStore } from './sessionStore.ts';
@@ -41,12 +41,12 @@ import { SaveQueue } from './saveQueue.ts';
 import { collectVoiceSpeakers } from './voiceRoster.ts';
 import { buildAiMessage, buildUserMessage, interruptEvent, speakGrantEvent, stageChangeEvent } from './transcript.ts';
 import { buildReplyParams } from './replyRequest.ts';
-import { scriptToMessage, shortConfirm } from '../../engine/phaseScripts.ts';
-import { transitionKey } from '../../engine/phaseEngine.ts';
-import { beepCuesFor } from '../../engine/beep.ts';
-import { playBeep } from '../../services/beepPlayer.ts';
-import { detectSummaryIntent, SUMMARY_BONUS } from '../../engine/summaryIntent.ts';
-import { fallbackLine } from '../../engine/fallbackLines.ts';
+import { scriptToMessage, shortConfirm } from '../engine/phaseScripts.ts';
+import { transitionKey } from '../engine/phaseEngine.ts';
+import { beepCuesFor } from '../engine/beep.ts';
+import { playBeep } from '../services/beepPlayer.ts';
+import { detectSummaryIntent, SUMMARY_BONUS } from '../engine/summaryIntent.ts';
+import { fallbackLine } from '../engine/fallbackLines.ts';
 import type { SpeakerKind } from './speakerKind.ts';
 import {
   AI_PLAYING_RETRY_MS,
@@ -94,7 +94,7 @@ export interface SessionDeps {
   /** 测试注入：替换 Realtime 建链 */
   createRealtimeClient?: (opts: RealtimeClientOptions) => Promise<RealtimeClient>;
   /** 测试注入：替换提示音播放（默认 WebAudio） */
-  playBeep?: (kind: import('../../engine/beep.ts').BeepKind) => void;
+  playBeep?: (kind: import('../engine/beep.ts').BeepKind) => void;
   /** 题目要点（来自题库/生成结果；缺省时从题面抽取） */
   keyPoints?: string[];
   /**

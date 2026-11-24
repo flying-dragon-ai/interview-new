@@ -5,7 +5,7 @@ import {
   normalizeBaseUrl,
   providerFallbackModels,
   resolveLlmProvider,
-} from '../../data/llmProviders.ts';
+} from '../../src/data/llmProviders.ts';
 
 /**
  * 「导入模型」的服务端实现。

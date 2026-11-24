@@ -7,7 +7,7 @@ import { verifyToken, realtimeTarget } from '../api/_lib/stepfun.ts';
  * StepFun Realtime 服务端 WS 代理（M7 P2-2 / docs/stepfun-realtime-notes.md §1）
  * - 浏览器 WebSocket 无法设置 Authorization 头，上游又要求原始 key → 必须服务端代理
  * - 前端连同源 /api/realtime?token=<短时凭证>；本代理验证凭证后持 key 连上游并双向透传帧
- * - 纯传输层：不解析、不修改任何事件（StepFun 专有事件名只允许出现在 services/realtimeClient.ts）
+ * - 纯传输层：不解析、不修改任何事件（StepFun 专有事件名只允许出现在 src/services/realtimeClient.ts）
  * - 挂载方：vite dev（server/local-api.ts）；CN 独立 node 部署可复用本模块
  */
 

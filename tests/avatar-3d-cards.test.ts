@@ -2,9 +2,9 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { ROLE_CARDS, generateCandidates } from '../data/roleCards.ts';
-import { INTERVIEWERS } from '../data/interviewers.ts';
-import { HOST_CARD } from '../data/interviewerCards.ts';
+import { ROLE_CARDS, generateCandidates } from '../src/data/roleCards.ts';
+import { INTERVIEWERS } from '../src/data/interviewers.ts';
+import { HOST_CARD } from '../src/data/interviewerCards.ts';
 
 /**
  * 选择卡片 × 3D 模型：**下线护栏**
@@ -23,9 +23,9 @@ const read = (rel: string) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
 
 test('3D 卡片组件与解析层已删除', () => {
   for (const rel of [
-    'components/Avatar3dThumb.tsx',
-    'components/Avatar3dModal.tsx',
-    'data/avatarModelMap.ts',
+    'src/components/Avatar3dThumb.tsx',
+    'src/components/Avatar3dModal.tsx',
+    'src/data/avatarModelMap.ts',
   ]) {
     assert.ok(!fs.existsSync(path.join(ROOT, rel)), `${rel} 应已删除`);
   }
@@ -38,7 +38,7 @@ test('缩略图产物与生成脚本已删除', () => {
 });
 
 test('配置页不再引用 3D 卡片接线', () => {
-  const src = read('components/SetupForm.tsx');
+  const src = read('src/components/SetupForm.tsx');
   for (const kw of ['Avatar3dThumb', 'Avatar3dModal', 'persona-3d', 'avatarThumbUrl', 'avatarViewerUrl', 'avatarModelMap']) {
     assert.ok(!src.includes(kw), `SetupForm 仍引用 ${kw}`);
   }
@@ -46,14 +46,14 @@ test('配置页不再引用 3D 卡片接线', () => {
 });
 
 test('3D 卡片样式已从样式表移除', () => {
-  const css = read('index.css');
+  const css = read('src/index.css');
   for (const kw of ['.persona-media', '.persona-thumb', '.persona-3d', '.avatar3d-']) {
     assert.ok(!css.includes(kw), `index.css 仍残留 ${kw}`);
   }
 });
 
 test('卡片区保留：候选人照旧生成 3 位、面试官照旧可选', () => {
-  const src = read('components/SetupForm.tsx');
+  const src = read('src/components/SetupForm.tsx');
   assert.ok(src.includes('群面伙伴'), 'LGD 群面伙伴卡片区被误删');
   assert.ok(src.includes('persona-grid'), '卡片网格被误删');
   assert.ok(src.includes('persona-avatar'), '首字占位被误删');

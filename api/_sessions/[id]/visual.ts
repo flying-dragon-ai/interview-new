@@ -1,5 +1,5 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
-import type { VisualFeatureRow } from '../../../types';
+import type { VisualFeatureRow } from '../../../src/types';
 import { getPool, isDatabaseConfigured } from '../../_lib/db.ts';
 
 /**

@@ -7,7 +7,7 @@ export const checks = [
   {
     id: 'L1', area, title: '组成：1 位主持面试官 + 3 位 AI 候选人 + 真人',
     async run() {
-      const m = await load('engine/roster.ts');
+      const m = await load('src/engine/roster.ts');
       need(m, 'lgdRoster');
       const r = m.lgdRoster({ company: '字节跳动', jobTitle: '产品经理', seed: 3 });
       assert.equal(r.host.role, 'host');
@@ -29,7 +29,7 @@ export const checks = [
   {
     id: 'L3', area, title: '审题阶段 3 分钟',
     async run() {
-      const p = await load('engine/phaseEngine.ts');
+      const p = await load('src/engine/phaseEngine.ts');
       const defs = p.getPhaseDefs('lgd');
       const reading = defs.find((d) => d.id === 'READING');
       assert.equal(reading.durationMs, 180000);
@@ -39,7 +39,7 @@ export const checks = [
   {
     id: 'L4', area, title: '自我介绍每人 1 分钟，共 4 分钟',
     async run() {
-      const p = await load('engine/phaseEngine.ts');
+      const p = await load('src/engine/phaseEngine.ts');
       const defs = p.getPhaseDefs('lgd');
       const intro = defs.find((d) => d.id === 'INTRO');
       assert.equal(intro.durationMs, 240000);
@@ -49,7 +49,7 @@ export const checks = [
   {
     id: 'L5', area, title: '可一键跳过所有 AI 候选人的自我介绍',
     async run() {
-      const p = await load('engine/phaseEngine.ts');
+      const p = await load('src/engine/phaseEngine.ts');
       need(p, 'skipAiIntro');
       const cfg = { openingOrder: ['user', 'c1', 'c2', 'c3'] };
       const s0 = p.initPhaseEngine(0, 'lgd', cfg);
@@ -62,7 +62,7 @@ export const checks = [
   {
     id: 'L6', area, title: '默认真人先做自我介绍',
     async run() {
-      const p = await load('engine/phaseEngine.ts');
+      const p = await load('src/engine/phaseEngine.ts');
       const order = p.defaultOpeningOrder(['c1', 'c2', 'c3']);
       assert.equal(order[0], 'user');
       assert.equal(order.length, 4);
@@ -71,7 +71,7 @@ export const checks = [
   {
     id: 'L7', area, title: '自由讨论 15 分钟',
     async run() {
-      const p = await load('engine/phaseEngine.ts');
+      const p = await load('src/engine/phaseEngine.ts');
       const free = p.getPhaseDefs('lgd').find((d) => d.id === 'FREE_DISCUSSION');
       assert.equal(free.durationMs, 900000);
     },
@@ -79,7 +79,7 @@ export const checks = [
   {
     id: 'L8', area, title: '调度权随机分配给 3 位 AI，次数尽量平均',
     async run() {
-      const m = await load('engine/scheduler.ts');
+      const m = await load('src/engine/scheduler.ts');
       need(m, 'createScheduler');
       const s = m.createScheduler(['c1', 'c2', 'c3'], 42);
       const counts = { c1: 0, c2: 0, c3: 0 };
@@ -96,7 +96,7 @@ export const checks = [
   {
     id: 'L9', area, title: '真人点击麦克风即可抢话',
     async run() {
-      const m = await load('engine/scheduler.ts');
+      const m = await load('src/engine/scheduler.ts');
       need(m, 'requestFloor');
       const r = m.requestFloor({ speakingId: 'c1', phase: 'FREE_DISCUSSION' });
       assert.equal(r.granted, true);
@@ -106,7 +106,7 @@ export const checks = [
   {
     id: 'L10', area, title: 'AI 不打断真人',
     async run() {
-      const m = await load('engine/scheduler.ts');
+      const m = await load('src/engine/scheduler.ts');
       need(m, 'canAiInterrupt');
       assert.equal(m.canAiInterrupt('user'), false);
       assert.equal(m.canAiInterrupt('c1'), true);
@@ -125,7 +125,7 @@ export const checks = [
   {
     id: 'L12', area, title: '自由讨论最后 3 分钟进入收尾提示',
     async run() {
-      const p = await load('engine/phaseEngine.ts');
+      const p = await load('src/engine/phaseEngine.ts');
       need(p, 'FREE_WRAP_MS');
       assert.equal(p.FREE_WRAP_MS, 180000);
       const cfg = { durationsMs: { FREE_DISCUSSION: 900000 } };
@@ -137,7 +137,7 @@ export const checks = [
   {
     id: 'L13', area, title: '自由讨论分四段：开场时间分配 / 按要点深入 / 争执达成一致 / 收尾铺垫',
     async run() {
-      const m = await load('engine/discussionPlan.ts');
+      const m = await load('src/engine/discussionPlan.ts');
       need(m, 'FREE_SUBSTAGES');
       assert.equal(m.FREE_SUBSTAGES.length, 4);
       const ids = m.FREE_SUBSTAGES.map((s) => s.id);
@@ -149,7 +149,7 @@ export const checks = [
   {
     id: 'L14', area, title: '总结陈词 3 分钟',
     async run() {
-      const p = await load('engine/phaseEngine.ts');
+      const p = await load('src/engine/phaseEngine.ts');
       const sum = p.getPhaseDefs('lgd').find((d) => d.id === 'SUMMARY');
       assert.equal(sum.durationMs, 180000);
     },
@@ -157,7 +157,7 @@ export const checks = [
   {
     id: 'L15', area, title: '自由讨论最后阶段由调度器分配某个角色总结',
     async run() {
-      const m = await load('engine/summaryIntent.ts');
+      const m = await load('src/engine/summaryIntent.ts');
       need(m, 'assignSummarizer');
       const who = m.assignSummarizer({ candidates: ['c1', 'c2', 'c3'], seed: 5 });
       assert.ok(['c1', 'c2', 'c3'].includes(who));
@@ -166,7 +166,7 @@ export const checks = [
   {
     id: 'L16', area, title: '真人说「我来总结」则改由真人总结',
     async run() {
-      const m = await load('engine/summaryIntent.ts');
+      const m = await load('src/engine/summaryIntent.ts');
       need(m, 'detectSummaryIntent', 'resolveSummarizer');
       assert.equal(m.detectSummaryIntent('我来总结'), true);
       assert.equal(m.detectSummaryIntent('那我来做总结吧'), true);
@@ -181,14 +181,14 @@ export const checks = [
     async run() {
       const m = await load('api/_lib/prompts.ts');
       assert.ok(m.HOST_SYSTEM_PROMPT.includes('我来总结'), '主持 prompt 未引导用户主动总结');
-      const s = await load('engine/summaryIntent.ts');
+      const s = await load('src/engine/summaryIntent.ts');
       assert.ok(s.SUMMARY_BONUS > 0, '主动总结未设置加分');
     },
   },
   {
     id: 'L18', area, title: '总结陈词结束自动进入面后报告',
     async run() {
-      const p = await load('engine/phaseEngine.ts');
+      const p = await load('src/engine/phaseEngine.ts');
       const cfg = { durationsMs: { SUMMARY: 1000 } };
       const s0 = { ...p.initPhaseEngine(0, 'lgd', cfg), phaseIndex: 3, phaseStartedAt: 0 };
       const r = p.tickPhase(s0, 1500, 'lgd', cfg, 0);

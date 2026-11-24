@@ -1,5 +1,5 @@
-import type { Message, RoleCard } from '../../types.ts';
-import type { ReplyParams } from '../../services/geminiService.ts';
+import type { Message, RoleCard } from '../types.ts';
+import type { ReplyParams } from '../services/geminiService.ts';
 import type { SpeakerKind } from './speakerKind.ts';
 
 export interface ReplyRequestInput {

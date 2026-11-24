@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from 'react';
-import type { GameEvent, Message } from '../../types.ts';
-import { initPhaseEngine, type PhaseState } from '../../engine/phaseEngine.ts';
-import type { VoiceCapabilities } from '../../services/voiceService.ts';
+import type { GameEvent, Message } from '../types.ts';
+import { initPhaseEngine, type PhaseState } from '../engine/phaseEngine.ts';
+import type { VoiceCapabilities } from '../services/voiceService.ts';
 
 /**
  * SessionStore —— 群面会话唯一事实源（M7 Phase 1 / 计划 §4 架构图）

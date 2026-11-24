@@ -10,7 +10,7 @@ export const checks = [
   {
     id: 'I1', area, title: '百分制',
     async run() {
-      const m = await load('engine/scoring.ts');
+      const m = await load('src/engine/scoring.ts');
       need(m, 'computeOverall');
       const s = m.computeOverall({ content: 100, teamwork: 100, structure: 100, leadership: 100, stress: 100, communication: 100, voice: 100, visual: 100 }, m.LGD_WEIGHTS);
       assert.equal(s, 100);
@@ -21,7 +21,7 @@ export const checks = [
   {
     id: 'I2', area, title: '总分 = Σ 维度得分 × 权重',
     async run() {
-      const m = await load('engine/scoring.ts');
+      const m = await load('src/engine/scoring.ts');
       const scores = { content: 80, teamwork: 60, structure: 70, leadership: 50, stress: 90, communication: 75, voice: 65, visual: 40 };
       const expected = Object.entries(LGD_EXPECT).reduce((acc, [k, w]) => acc + scores[k] * (w / 100), 0);
       near(m.computeOverall(scores, m.LGD_WEIGHTS), Math.round(expected), 0.51, '加权总分');
@@ -30,7 +30,7 @@ export const checks = [
   {
     id: 'I3', area, title: '群面权重合计 100%',
     async run() {
-      const m = await load('engine/scoring.ts');
+      const m = await load('src/engine/scoring.ts');
       const sum = Object.values(m.LGD_WEIGHTS).reduce((a, b) => a + b, 0);
       assert.equal(sum, 100);
     },
@@ -38,7 +38,7 @@ export const checks = [
   {
     id: 'I4', area, title: '单面权重合计 100%',
     async run() {
-      const m = await load('engine/scoring.ts');
+      const m = await load('src/engine/scoring.ts');
       const sum = Object.values(m.PANEL_WEIGHTS).reduce((a, b) => a + b, 0);
       assert.equal(sum, 100);
     },
@@ -46,21 +46,21 @@ export const checks = [
   {
     id: 'I5', area, title: '群面八维权重：内容20/协作20/结构15/领导15/抗压10/沟通10/语音8/视觉2',
     async run() {
-      const m = await load('engine/scoring.ts');
+      const m = await load('src/engine/scoring.ts');
       assert.deepEqual({ ...m.LGD_WEIGHTS }, LGD_EXPECT);
     },
   },
   {
     id: 'I6', area, title: '单面九维权重：匹配25/分析15/STAR15/沟通10/成长10/动机10/抗压10/反问3/语音视觉2',
     async run() {
-      const m = await load('engine/scoring.ts');
+      const m = await load('src/engine/scoring.ts');
       assert.deepEqual({ ...m.PANEL_WEIGHTS }, PANEL_EXPECT);
     },
   },
   {
     id: 'I7', area, title: '分数段解读：≥90 优秀 / 80-89 良好 / 70-79 合格 / 60-69 待提升 / <60 重点改进',
     async run() {
-      const m = await load('engine/scoring.ts');
+      const m = await load('src/engine/scoring.ts');
       need(m, 'scoreBand');
       assert.equal(m.scoreBand(95).label, '优秀');
       assert.equal(m.scoreBand(90).label, '优秀');
@@ -77,7 +77,7 @@ export const checks = [
   {
     id: 'I8', area, title: '纯语音模式不评估视觉，权重按比例分摊至其余维度',
     async run() {
-      const m = await load('engine/scoring.ts');
+      const m = await load('src/engine/scoring.ts');
       need(m, 'redistribute');
       const r = m.redistribute(m.LGD_WEIGHTS, ['visual']);
       assert.equal(r.visual, 0);
@@ -91,7 +91,7 @@ export const checks = [
   {
     id: 'I9', area, title: '权重支持按岗位类型与职级配置',
     async run() {
-      const m = await load('engine/scoring.ts');
+      const m = await load('src/engine/scoring.ts');
       need(m, 'weightsFor');
       const custom = m.weightsFor('panel', { jobFamily: 'tech', level: 'senior' });
       assert.equal(Object.values(custom).reduce((a, b) => a + b, 0), 100);
@@ -103,7 +103,7 @@ export const checks = [
   {
     id: 'I10', area, title: '无配置时按标准权重计算',
     async run() {
-      const m = await load('engine/scoring.ts');
+      const m = await load('src/engine/scoring.ts');
       assert.deepEqual({ ...m.weightsFor('lgd') }, LGD_EXPECT);
       assert.deepEqual({ ...m.weightsFor('panel') }, PANEL_EXPECT);
     },
@@ -111,7 +111,7 @@ export const checks = [
   {
     id: 'I11', area, title: '每个维度子分 0-100',
     async run() {
-      const m = await load('engine/scoring.ts');
+      const m = await load('src/engine/scoring.ts');
       need(m, 'clampScore');
       assert.equal(m.clampScore(-5), 0);
       assert.equal(m.clampScore(105), 100);
@@ -121,7 +121,7 @@ export const checks = [
   {
     id: 'I12', area, title: '规则引擎实算指标 + AI 语义分析共同打分',
     async run() {
-      const m = await load('engine/reportEngine.ts');
+      const m = await load('src/engine/reportEngine.ts');
       need(m, 'buildReport');
       const r = m.buildReport({
         format: 'lgd',

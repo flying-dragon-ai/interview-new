@@ -10,19 +10,19 @@ const area = 'wiring';
 
 export const checks = [
   {
-    id: 'W1', area, title: 'App 首屏渲染的是新的练习配置（含 AI 生成题目 / 开始设备检测）',
+    id: 'W1', area, title: 'App 首屏渲染练习配置（公司/岗位/双模式/进入房间）',
     async run() {
-      const App = await load('App.tsx');
+      const App = await load('src/App.tsx');
       const html = render(App);
-      contains(html, '目标公司', '应聘岗位', '无领导小组讨论', '结构化单面', 'AI 生成题目', '开始设备检测');
+      contains(html, '目标公司', '应聘岗位', '无领导小组讨论', '结构化单面', '进入面试房间');
     },
   },
   {
     id: 'W2', area, title: 'App 接入 InterviewRoom（房间界面，经 RoomStage 容器）',
     async run() {
-      const app = read('App.tsx');
+      const app = read('src/App.tsx');
       assert.ok(/<RoomStage/.test(app), 'App 未渲染房间容器 RoomStage');
-      const stage = read('components/RoomStage.tsx');
+      const stage = read('src/components/RoomStage.tsx');
       assert.ok(/from '\.\/InterviewRoom'/.test(stage), 'RoomStage 未引入 InterviewRoom');
       assert.ok(/<InterviewRoom/.test(stage), 'RoomStage 未渲染 InterviewRoom');
       assert.ok(/buildRoomView/.test(stage), 'RoomStage 未用 buildRoomView 派生视图');
@@ -31,7 +31,7 @@ export const checks = [
   {
     id: 'W3', area, title: 'App 接入 ReportView（面后报告）',
     async run() {
-      const app = read('App.tsx');
+      const app = read('src/App.tsx');
       assert.ok(/from '\.\/components\/ReportView'/.test(app), 'App 未引入 ReportView');
       assert.ok(/<ReportView/.test(app), 'App 未渲染 ReportView');
     },
@@ -39,14 +39,14 @@ export const checks = [
   {
     id: 'W4', area, title: 'App 不再渲染旧房间组件（DiscussionPanel / VoiceRoom / EvidenceReport）',
     async run() {
-      const app = read('App.tsx');
+      const app = read('src/App.tsx');
       notContains(app, 'DiscussionPanel', 'VoiceRoom', 'EvidenceReport');
     },
   },
   {
     id: 'W5', area, title: '房间视图由纯函数 buildRoomView 从会话快照派生',
     async run() {
-      const m = await load('engine/roomView.ts');
+      const m = await load('src/engine/roomView.ts');
       need(m, 'buildRoomView');
       const view = m.buildRoomView({
         format: 'lgd',

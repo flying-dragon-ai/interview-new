@@ -1,18 +1,18 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { estimateSpeechMs, speechMsFromCharCount, userReplyDelayMs } from '../engine/speechRate.ts';
-import { buildOpeningOrder } from '../engine/openingOrder.ts';
-import { KeyPointTracker } from '../engine/keyPointTracker.ts';
-import { MAX_DISCUSSIONS_PER_KEY_POINT } from '../engine/keyPoints.ts';
+import { estimateSpeechMs, speechMsFromCharCount, userReplyDelayMs } from '../src/engine/speechRate.ts';
+import { buildOpeningOrder } from '../src/engine/openingOrder.ts';
+import { KeyPointTracker } from '../src/engine/keyPointTracker.ts';
+import { MAX_DISCUSSIONS_PER_KEY_POINT } from '../src/engine/keyPoints.ts';
 import { SaveQueue } from '../src/session/saveQueue.ts';
 import { collectVoiceSpeakers } from '../src/session/voiceRoster.ts';
 import { buildUserMessage, interruptEvent } from '../src/session/transcript.ts';
 import { buildReplyParams } from '../src/session/replyRequest.ts';
-import { HOST_CARD } from '../data/interviewerCards.ts';
-import { ROLE_CARDS } from '../data/roleCards.ts';
+import { HOST_CARD } from '../src/data/interviewerCards.ts';
+import { ROLE_CARDS } from '../src/data/roleCards.ts';
 import { SessionController, type SessionDeps } from '../src/session/sessionController.ts';
-import type { RoleCard, SimulationState } from '../types.ts';
-import type { ReplyResult } from '../services/geminiService.ts';
+import type { RoleCard, SimulationState } from '../src/types.ts';
+import type { ReplyResult } from '../src/services/geminiService.ts';
 
 const cards = [
   ROLE_CARDS.find((card) => card.id === 'ib_analyst')!,

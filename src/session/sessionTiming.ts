@@ -1,4 +1,4 @@
-import type { PhaseId } from '../../types.ts';
+import type { PhaseId } from '../types.ts';
 
 export const TICK_MS = 250;
 

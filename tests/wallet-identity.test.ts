@@ -221,13 +221,13 @@ test('Q-N1: GET 非法钱包地址 → 400', async () => {
 // ---------- UI 接线静态断言 ----------
 
 test('接线：app-entry 包裹 ParaWalletProvider', () => {
-  const entry = read('app-entry.tsx');
+  const entry = read('src/main.tsx');
   assert.ok(/ParaWalletProvider/.test(entry), 'app-entry 未引入 ParaWalletProvider');
   assert.ok(/<ParaWalletProvider>[\s\S]*<App \/>[\s\S]*<\/ParaWalletProvider>/.test(entry), 'App 未被 provider 包裹');
 });
 
 test('接线：App 使用钱包身份并渲染 WalletButton、createSession 传地址', () => {
-  const app = read('App.tsx');
+  const app = read('src/App.tsx');
   assert.ok(/useWalletIdentity/.test(app), 'App 未使用 useWalletIdentity');
   assert.ok(/<WalletButton \/>/.test(app), 'App 未渲染 WalletButton');
   assert.ok(/walletAddress:\s*wallet\.address/.test(app), 'createSession 未透传钱包地址');

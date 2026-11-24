@@ -25,7 +25,7 @@ export const checks = [
   {
     id: 'P3', area, title: '打开即可用：首屏直接是练习配置，无登录/注册',
     async run() {
-      const App = await load('App.tsx');
+      const App = await load('src/App.tsx');
       const html = render(App);
       contains(html, '目标公司', '应聘岗位');
       notContains(html, '登录', '注册', 'Sign in', 'Login');
@@ -34,8 +34,8 @@ export const checks = [
   {
     id: 'P4', area, title: '四段式状态机 IDLE/PREPARING/DISCUSSING/FINISHED',
     async run() {
-      const t = await load('types.ts');
-      const src = read('types.ts');
+      const t = await load('src/types.ts');
+      const src = read('src/types.ts');
       for (const s of ['IDLE', 'PREPARING', 'DISCUSSING', 'FINISHED']) {
         assert.ok(src.includes(`'${s}'`), `状态机缺少 ${s}`);
       }
@@ -46,7 +46,7 @@ export const checks = [
   {
     id: 'P5', area, title: '两种面试模式：无领导小组讨论 / 结构化单面',
     async run() {
-      const App = await load('App.tsx');
+      const App = await load('src/App.tsx');
       const html = render(App);
       contains(html, '无领导小组讨论', '结构化单面');
     },
@@ -54,7 +54,7 @@ export const checks = [
   {
     id: 'P6', area, title: '无付费墙：界面不出现购买/支付入口',
     async run() {
-      const App = await load('App.tsx');
+      const App = await load('src/App.tsx');
       const html = render(App);
       notContains(html, '购买', '支付', '付费', '解锁');
     },
@@ -72,7 +72,7 @@ export const checks = [
   {
     id: 'P8', area, title: '无注册登录：无鉴权表单与账号体系',
     run() {
-      const src = read('App.tsx');
+      const src = read('src/App.tsx');
       assert.ok(!/LoginForm|SignUpForm|AuthGate|requireAuth/.test(src), 'App 不应有鉴权门');
     },
   },

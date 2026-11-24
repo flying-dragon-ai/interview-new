@@ -16,8 +16,8 @@ import {
   summarizeVisual,
   visualMetrics,
   type FrameJudgment,
-} from '../engine/visionMetrics.ts';
-import type { VisualFeatureRow } from '../types.ts';
+} from '../src/engine/visionMetrics.ts';
+import type { VisualFeatureRow } from '../src/types.ts';
 
 /**
  * M6 视觉维度单测（PRD 4.3 / 4.4 / C.2）

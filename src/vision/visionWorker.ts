@@ -1,6 +1,6 @@
 import { FaceLandmarker, FilesetResolver } from '@mediapipe/tasks-vision';
-import type { VisualFeatureRow } from '../../types';
-import { SecondAggregator, blendshapeMap, judgeFrame } from '../../engine/visionMetrics.ts';
+import type { VisualFeatureRow } from '../types';
+import { SecondAggregator, blendshapeMap, judgeFrame } from '../engine/visionMetrics.ts';
 
 /**
  * M6 视觉采集 Worker（PRD 4.1 / D2：浏览器端 MediaPipe，不上传画面）

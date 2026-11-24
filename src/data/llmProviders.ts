@@ -1,5 +1,5 @@
 /**
- * data/llmProviders.ts —— LLM 厂商注册表（前端与 API 共用）
+ * src/data/llmProviders.ts —— LLM 厂商注册表（前端与 API 共用）
  *
  * 设置页以前让用户自己填 base URL、自己抄模型名：抄错就是 404 / 400，且六个
  * `DEEPSEEK_*` 字段全摊在页面上（temperature / max_tokens / reasoning 属于调参，不该让人填）。

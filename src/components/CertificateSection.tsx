@@ -11,7 +11,7 @@ import {
 } from 'wagmi';
 import { monadTestnet } from 'wagmi/chains';
 import type { InterviewReport } from '../types';
-import { useWalletIdentity } from '../src/wallet/context';
+import { useWalletIdentity } from '../wallet/context';
 import {
   CERT_ADDRESS,
   ENVIO_GRAPHQL_URL,
@@ -21,9 +21,9 @@ import {
   explorerContractUrl,
   explorerTxUrl,
   isEnvioConfigured,
-} from '../src/onchain/config';
-import { interviewCertificateAbi as abi } from '../src/onchain/abi';
-import { CERT_APP_ID, CERT_PAYLOAD_VERSION, buildReportHash } from '../src/onchain/reportHash';
+} from '../onchain/config';
+import { interviewCertificateAbi as abi } from '../onchain/abi';
+import { CERT_APP_ID, CERT_PAYLOAD_VERSION, buildReportHash } from '../onchain/reportHash';
 
 /**
  * 链上证书（InterviewCertificate soulbound NFT，Monad Testnet）

@@ -6,7 +6,7 @@ const area = 'controller';
 /** 构造一个最小可用的 SessionController（注入 LLM / 语音 / 提示音，全部离线） */
 async function makeController(overrides = {}) {
   const { SessionController } = await load('src/session/sessionController.ts');
-  const { generateCandidates } = await load('data/roleCards.ts');
+  const { generateCandidates } = await load('src/data/roleCards.ts');
   const roles = generateCandidates({ company: '字节跳动', jobTitle: '产品经理', seed: 7 });
   const beeps = [];
   const finished = [];
@@ -50,7 +50,7 @@ export const checks = [
         openingIndex: 0, openingStartedAt: 0, warned: false, wrapped: false, finished: false,
       });
       // 触发一次 tick（私有方法通过公开的 forcePhaseForTest + 定时器不可控，这里直接调 tickPhase 语义）
-      const p = await load('engine/phaseEngine.ts');
+      const p = await load('src/engine/phaseEngine.ts');
       const res = p.tickPhase(controller.store.getSnapshot().phase, Date.now(), 'lgd', { durationsMs: { READING: 1000 } }, 0);
       assert.ok(res.events.some((e) => e.event_type === 'stage_change' && e.metadata?.beep === true));
       controller.dispose();
@@ -137,9 +137,9 @@ export const checks = [
   {
     id: 'C10', area, title: '单面房间：主副面试官轮流提问（真实 tick 循环）',
     async run() {
-      const { generateCandidates } = await load('data/roleCards.ts');
-      const { interviewerToRoleCard } = await load('engine/roster.ts');
-      const { matchInterviewers } = await load('data/interviewers.ts');
+      const { generateCandidates } = await load('src/data/roleCards.ts');
+      const { interviewerToRoleCard } = await load('src/engine/roster.ts');
+      const { matchInterviewers } = await load('src/data/interviewers.ts');
       const panel = matchInterviewers({ jobTitle: '产品经理', company: '字节跳动', count: 2 }).map(interviewerToRoleCard);
       const { SessionController } = await load('src/session/sessionController.ts');
       const asked = [];
@@ -175,7 +175,7 @@ export const checks = [
     id: 'C11', area, title: 'LLM 异常时用兜底台词继续，讨论不中断',
     async run() {
       const { SessionController } = await load('src/session/sessionController.ts');
-      const { generateCandidates } = await load('data/roleCards.ts');
+      const { generateCandidates } = await load('src/data/roleCards.ts');
       const roles = generateCandidates({ company: '字节跳动', jobTitle: '产品经理', seed: 3 });
       const c = new SessionController({
         state: { topic: '题目', jobTitle: '产品经理', company: '字节跳动', status: 'DISCUSSING', format: 'lgd' },
@@ -207,7 +207,7 @@ export const checks = [
     id: 'C12', area, title: '服务端能解析本场动态生成的卡片（不再 400 未知角色卡）',
     async run() {
       const route = await load('api/_lib/llmRoute.ts');
-      const { generateCandidates } = await load('data/roleCards.ts');
+      const { generateCandidates } = await load('src/data/roleCards.ts');
       const card = generateCandidates({ company: '字节跳动', jobTitle: '产品经理', seed: 5 })[0];
       const resolved = route.resolveReplyCard({ card });
       assert.ok(resolved, '动态卡片未被解析');
@@ -277,7 +277,7 @@ export const checks = [
     async run() {
       const c = read('src/session/sessionController.ts');
       assert.ok(/canAiInterrupt|evaluateInterrupt/.test(c), 'controller 未接线打断规则');
-      const s = await load('engine/scheduler.ts');
+      const s = await load('src/engine/scheduler.ts');
       assert.equal(s.canAiInterrupt('user'), false);
     },
   },

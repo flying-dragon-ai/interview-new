@@ -1,4 +1,4 @@
-import type { VisualFeatureRow } from '../../types';
+import type { VisualFeatureRow } from '../types';
 import { saveVisualFeatures } from '../api.ts';
 import type { VisionWorkerIn, VisionWorkerOut } from './visionWorker.ts';
 

@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { useWalletIdentity } from '../src/wallet/context';
-import { shortAddress } from '../src/wallet/config';
+import { useWalletIdentity } from '../wallet/context';
+import { shortAddress } from '../wallet/config';
 
 /**
  * 钱包连接按钮（Q-N1：Para 嵌入式钱包地址 = 免登录用户标识）

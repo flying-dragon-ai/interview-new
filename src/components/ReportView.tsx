@@ -10,8 +10,8 @@ import {
   type DimensionId,
 } from '../engine/scoring';
 import { REPORT_ACTIONS, VISUAL_NOT_ENABLED_TEXT } from '../engine/reportCopy';
-import { isCertConfigured } from '../src/onchain/config';
-import { useWalletIdentity } from '../src/wallet/context';
+import { isCertConfigured } from '../onchain/config';
+import { useWalletIdentity } from '../wallet/context';
 
 /** 铸证卡片按需加载（未配置链上组件时不进入 bundle） */
 const CertificateSection = lazy(() => import('./CertificateSection'));

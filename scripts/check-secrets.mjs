@@ -1,14 +1,14 @@
 #!/usr/bin/env node
 /**
  * D1/D2 源码回归：扫描仓库源码，确保无硬编码密钥/数据库凭据。
- * 覆盖：api/ services/ src/ components/ engine/ data/ *.ts *.tsx *.json vite.config.ts
+ * 覆盖：api/ src/services/ src/ src/components/ src/engine/ src/data/ *.ts *.tsx *.json vite.config.ts
  * 用法：node scripts/check-secrets.mjs（npm run check:secrets）
  */
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, extname, relative } from 'node:path';
 
 const ROOT = process.cwd();
-const SKIP_DIRS = new Set(['node_modules', '.git', 'dist', 'dist-ssr', 'tododocs', 'screenshots', 'draft_82603e29_folder', '.vercel']);
+const SKIP_DIRS = new Set(['node_modules', '.git', 'dist', 'dist-ssr', 'tododocs', 'screenshots', '.agents', '.vercel']);
 const SCAN_EXTS = new Set(['.ts', '.tsx', '.js', '.mjs', '.json', '.html', '.sql', '.sh', '.md']);
 
 const PATTERNS = [

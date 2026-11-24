@@ -1,5 +1,5 @@
-import type { GameEvent, Message, MessageSource } from '../../types.ts';
-import { estimateSpeechMs } from '../../engine/speechRate.ts';
+import type { GameEvent, Message, MessageSource } from '../types.ts';
+import { estimateSpeechMs } from '../engine/speechRate.ts';
 
 export interface UserUtterance {
   text: string;

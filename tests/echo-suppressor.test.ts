@@ -1,9 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { EchoSuppressor, frameRms } from '../services/echoSuppressor.ts';
-import { RealtimeClient, type WsLike } from '../services/realtimeClient.ts';
-import { int16ArrayToBase64 } from '../services/binary.ts';
+import { EchoSuppressor, frameRms } from '../src/services/echoSuppressor.ts';
+import { RealtimeClient, type WsLike } from '../src/services/realtimeClient.ts';
+import { int16ArrayToBase64 } from '../src/services/binary.ts';
 
 /**
  * 全双工回声消除
@@ -236,13 +236,13 @@ test('接线：多音色路由用「任一分嘴在播」作回声参考（耳�
 });
 
 test('接线：RealtimeVoiceRouter 把 router.isAIPlaying 传给耳会话', () => {
-  const router = readFileSync(new URL('../services/realtimeVoiceRouter.ts', import.meta.url), 'utf8');
+  const router = readFileSync(new URL('../src/services/realtimeVoiceRouter.ts', import.meta.url), 'utf8');
   assert.ok(/echoReference:\s*\(\)\s*=>\s*routerRef\?\.isAIPlaying\(\)/.test(router), '路由未把任一分路的播放态作为回声参考');
 });
 
 
 test('接线：采集约束请求 AEC/NS/AGC 并读回真实生效值', () => {
-  const src = readFileSync(new URL('../services/realtimeClient.ts', import.meta.url), 'utf8');
+  const src = readFileSync(new URL('../src/services/realtimeClient.ts', import.meta.url), 'utf8');
   assert.ok(/echoCancellation:\s*true/.test(src), '未请求 echoCancellation');
   assert.ok(/noiseSuppression:\s*true/.test(src), '未请求 noiseSuppression');
   assert.ok(/autoGainControl:\s*true/.test(src), '未请求 autoGainControl');

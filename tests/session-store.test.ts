@@ -2,9 +2,9 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { SessionController, type SessionDeps } from '../src/session/sessionController.ts';
 import { createSessionStore, makeInitialSnapshot } from '../src/session/sessionStore.ts';
-import { ROLE_CARDS } from '../data/roleCards.ts';
-import type { SimulationState } from '../types.ts';
-import type { ReplyResult } from '../services/geminiService.ts';
+import { ROLE_CARDS } from '../src/data/roleCards.ts';
+import type { SimulationState } from '../src/types.ts';
+import type { ReplyResult } from '../src/services/geminiService.ts';
 
 /**
  * M7 Phase 1：SessionStore / SessionController 动作 → 快照断言

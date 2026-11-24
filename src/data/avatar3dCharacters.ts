@@ -1,8 +1,8 @@
 /**
- * data/avatar3dCharacters.ts —— 13 个角色的「文生 3D」美术设定与提示词
+ * src/data/avatar3dCharacters.ts —— 13 个角色的「文生 3D」美术设定与提示词
  *
  * 角色总数 = 12 张候选人角色卡（data/roleCards.ts）+ 1 张主持面试官卡
- * （data/interviewerCards.ts）= 13，每个角色在 data/avatars.ts 里对应唯一的
+ * （data/interviewerCards.ts）= 13，每个角色在 src/data/avatars.ts 里对应唯一的
  * AvatarPreset.id（visionary_01 … host_01），一一映射，不复用。
  *
  * 为什么是黏土手办风：

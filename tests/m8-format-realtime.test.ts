@@ -4,13 +4,13 @@ import {
   RealtimeClient,
   type RealtimeEvents,
   type WsLike,
-} from '../services/realtimeClient.ts';
-import { RealtimePlayback } from '../services/realtimePlayback.ts';
-import { validatePanelSelection, validateSelection } from '../engine/roleSelector.ts';
+} from '../src/services/realtimeClient.ts';
+import { RealtimePlayback } from '../src/services/realtimePlayback.ts';
+import { validatePanelSelection, validateSelection } from '../src/engine/roleSelector.ts';
 import { buildHostPrompt, buildPanelInterviewerPrompt } from '../api/_lib/prompts.ts';
-import { ROLE_CARDS } from '../data/roleCards.ts';
-import { HOST_CARD } from '../data/interviewerCards.ts';
-import type { RoleCard } from '../types.ts';
+import { ROLE_CARDS } from '../src/data/roleCards.ts';
+import { HOST_CARD } from '../src/data/interviewerCards.ts';
+import type { RoleCard } from '../src/types.ts';
 
 /**
  * M8：全面切换实时对话 + 群面双阵型测试

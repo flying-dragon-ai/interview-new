@@ -1,7 +1,7 @@
 import type { Pool } from 'pg';
-import type { GameEvent, InterviewFormat, Message, VisualFeatureRow } from '../../types';
-import { buildReport, collectEvidence, type InterviewReport, type SemanticScores } from '../../engine/reportEngine.ts';
-import { summarizeVisual } from '../../engine/visionMetrics.ts';
+import type { GameEvent, InterviewFormat, Message, VisualFeatureRow } from '../../src/types';
+import { buildReport, collectEvidence, type InterviewReport, type SemanticScores } from '../../src/engine/reportEngine.ts';
+import { summarizeVisual } from '../../src/engine/visionMetrics.ts';
 import { callDeepSeek } from './llm.ts';
 import { buildAnalysisPrompt } from './prompts.ts';
 import { safeJsonParse } from './jsonStream.ts';

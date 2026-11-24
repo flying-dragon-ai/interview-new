@@ -5,7 +5,7 @@ import {
   RealtimeUnavailableError,
   type RealtimeEvents,
   type WsLike,
-} from '../services/realtimeClient.ts';
+} from '../src/services/realtimeClient.ts';
 
 /**
  * M7 P2：RealtimeClient 适配层测试（mock WS / mock mic / mock fetch）

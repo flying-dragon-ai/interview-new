@@ -11,7 +11,7 @@ import {
   normalizeBaseUrl,
   providerFallbackModels,
   resolveLlmProvider,
-} from '../data/llmProviders.ts';
+} from '../src/data/llmProviders.ts';
 import { listModels, normalizeModelList } from '../api/_lib/llmModels.ts';
 import settingsHandler from '../api/settings.ts';
 

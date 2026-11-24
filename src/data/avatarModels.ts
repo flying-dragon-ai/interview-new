@@ -1,8 +1,8 @@
 /**
- * data/avatarModels.ts —— 角色 3D 模型清单（**生成物，别手改**）
+ * src/data/avatarModels.ts —— 角色 3D 模型清单（**生成物，别手改**）
  *
  * 由 scripts/gen-avatar-models.mjs 写入：每个角色一份文生 3D 模型（GLB）。
- * 角色定义与美术设定见 data/avatar3dCharacters.ts。
+ * 角色定义与美术设定见 src/data/avatar3dCharacters.ts。
  * 生成命令：node scripts/gen-avatar-models.mjs --run --yes
  *
  * credits 字段 = 该角色处理期间的钱包净变化。**并行跑多个角色时钱包是共享的，

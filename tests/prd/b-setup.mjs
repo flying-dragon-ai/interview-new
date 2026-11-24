@@ -7,7 +7,7 @@ export const checks = [
   {
     id: 'S1', area, title: '目标公司必填',
     async run() {
-      const m = await load('engine/setupValidation.ts');
+      const m = await load('src/engine/setupValidation.ts');
       need(m, 'validateSetup');
       const errs = m.validateSetup({ company: '', jobTitle: '产品经理', format: 'lgd' });
       assert.ok(errs.some((e) => e.field === 'company'), '空公司未报错');
@@ -17,7 +17,7 @@ export const checks = [
   {
     id: 'S2', area, title: '应聘岗位必填',
     async run() {
-      const m = await load('engine/setupValidation.ts');
+      const m = await load('src/engine/setupValidation.ts');
       const errs = m.validateSetup({ company: '字节跳动', jobTitle: '', format: 'lgd' });
       assert.ok(errs.some((e) => e.field === 'jobTitle'), '空岗位未报错');
     },
@@ -25,7 +25,7 @@ export const checks = [
   {
     id: 'S3', area, title: '无领导小组讨论四种题目类型',
     async run() {
-      const t = await load('types.ts');
+      const t = await load('src/types.ts');
       need(t, 'LGD_TOPIC_TYPES');
       const labels = t.LGD_TOPIC_TYPES.map((x) => x.label);
       assert.deepEqual(labels, ['商业案例题', '开放辩论题', '资源争夺题', '优先级排序题']);
@@ -34,7 +34,7 @@ export const checks = [
   {
     id: 'S4', area, title: 'LGD 由系统按岗位行业自动生成 3 位 AI 候选人',
     async run() {
-      const m = await load('data/roleCards.ts');
+      const m = await load('src/data/roleCards.ts');
       need(m, 'generateCandidates');
       const roles = m.generateCandidates({ company: '字节跳动', jobTitle: '产品经理', seed: 7 });
       assert.equal(roles.length, 3);
@@ -44,7 +44,7 @@ export const checks = [
   {
     id: 'S5', area, title: 'LGD 面试官只有 1 位主持面试官',
     async run() {
-      const m = await load('data/interviewers.ts');
+      const m = await load('src/data/interviewers.ts');
       need(m, 'hostInterviewerFor');
       const host = m.hostInterviewerFor({ company: '字节跳动', jobTitle: '产品经理' });
       assert.equal(host.role, 'host');
@@ -54,7 +54,7 @@ export const checks = [
   {
     id: 'S6', area, title: '主持面试官为目标公司目标岗位专业人士，manager 以上且 ≥3 年经验',
     async run() {
-      const m = await load('data/interviewers.ts');
+      const m = await load('src/data/interviewers.ts');
       const host = m.hostInterviewerFor({ company: '字节跳动', jobTitle: '产品经理' });
       assert.ok(['manager', 'director', 'vp', 'head'].includes(host.level), `级别不足: ${host.level}`);
       assert.ok(host.yearsExperience >= 3, `经验不足: ${host.yearsExperience}`);
@@ -65,14 +65,14 @@ export const checks = [
   {
     id: 'S7', area, title: '结构化单面面试官人数默认 2 位',
     async run() {
-      const t = await load('types.ts');
+      const t = await load('src/types.ts');
       assert.equal(t.DEFAULT_PANEL_SIZE, 2);
     },
   },
   {
     id: 'S8', area, title: '6 个面试官形象可选',
     async run() {
-      const m = await load('data/interviewers.ts');
+      const m = await load('src/data/interviewers.ts');
       need(m, 'INTERVIEWERS');
       assert.equal(m.INTERVIEWERS.length, 6);
       const names = m.INTERVIEWERS.map((i) => i.archetype);
@@ -82,7 +82,7 @@ export const checks = [
   {
     id: 'S9', area, title: '岗位匹配：面试官角色与岗位结合，不差异过大',
     async run() {
-      const m = await load('data/interviewers.ts');
+      const m = await load('src/data/interviewers.ts');
       need(m, 'matchInterviewers');
       const tech = m.matchInterviewers({ jobTitle: '后端开发工程师', company: '字节跳动', count: 2 });
       assert.equal(tech.length, 2);
@@ -96,7 +96,7 @@ export const checks = [
   {
     id: 'S10', area, title: 'LGD 题目来自预设题库，四类各至少 3 题',
     async run() {
-      const m = await load('data/topicBank.ts');
+      const m = await load('src/data/topicBank.ts');
       need(m, 'TOPIC_BANK', 'pickTopic');
       for (const type of ['business_case', 'open_debate', 'resource_scramble', 'priority_rank']) {
         assert.ok(Array.isArray(m.TOPIC_BANK[type]), `题库缺少 ${type}`);
@@ -107,19 +107,25 @@ export const checks = [
     },
   },
   {
-    id: 'S11', area, title: 'LGD 点「AI 生成题目」流式生成到可编辑文本框',
+    id: 'S11', area, title: 'LGD 题目来自精选题库（审题阶段揭示），AI 流式出题通道保留',
     async run() {
-      const SetupForm = await load('components/SetupForm.tsx');
-      const html = render(SetupForm, { onStart() {}, initialFormat: 'lgd' });
-      contains(html, 'AI 生成题目', '<textarea');
-      const svc = await load('services/geminiService.ts');
+      const bank = await load('src/data/topicBank.ts');
+      need(bank, 'pickTopic', 'topicCount', 'TOPIC_BANK');
+      assert.ok(bank.topicCount('business_case') > 0, '题库为空');
+      const entry = bank.pickTopic('business_case');
+      assert.ok(entry.id && entry.title && entry.prompt && entry.keyPoints.length > 0, '题目条目结构不完整');
+      const form = read('src/components/SetupForm.tsx');
+      assert.ok(/pickTopic\(/.test(form), '配置页未接题库选题');
+      const room = read('src/components/RoomStage.tsx');
+      assert.ok(/state\.topic/.test(room), '房间审题阶段未揭示题目');
+      const svc = await load('src/services/geminiService.ts');
       need(svc, 'generateTopicStream');
     },
   },
   {
     id: 'S12', area, title: '结构化单面配置页不生成题目（进房后即时生成）',
     async run() {
-      const SetupForm = await load('components/SetupForm.tsx');
+      const SetupForm = await load('src/components/SetupForm.tsx');
       const html = render(SetupForm, { onStart() {}, initialFormat: 'panel' });
       notContains(html, 'AI 生成题目');
       contains(html, '面试官');
@@ -152,7 +158,7 @@ export const checks = [
   {
     id: 'S15', area, title: 'AI 候选人学历本科及以上且层次有区别',
     async run() {
-      const m = await load('data/roleCards.ts');
+      const m = await load('src/data/roleCards.ts');
       for (let seed = 1; seed <= 40; seed++) {
         const roles = m.generateCandidates({ company: '字节跳动', jobTitle: '产品经理', seed });
         const levels = roles.map((r) => r.background.education);
@@ -164,7 +170,7 @@ export const checks = [
   {
     id: 'S16', area, title: 'AI 候选人专业方向互有差异',
     async run() {
-      const m = await load('data/roleCards.ts');
+      const m = await load('src/data/roleCards.ts');
       for (let seed = 1; seed <= 40; seed++) {
         const roles = m.generateCandidates({ company: '字节跳动', jobTitle: '产品经理', seed });
         const majors = roles.map((r) => r.background.major);
@@ -175,7 +181,7 @@ export const checks = [
   {
     id: 'S17', area, title: 'AI 候选人具备与目标公司岗位匹配的实习经历',
     async run() {
-      const m = await load('data/roleCards.ts');
+      const m = await load('src/data/roleCards.ts');
       const roles = m.generateCandidates({ company: '字节跳动', jobTitle: '产品经理', seed: 11 });
       for (const r of roles) {
         assert.ok(r.background.internship && r.background.internship.length >= 4, '缺少实习经历');
@@ -189,7 +195,7 @@ export const checks = [
   {
     id: 'S18', area, title: '3 位候选人背景信息互不相同',
     async run() {
-      const m = await load('data/roleCards.ts');
+      const m = await load('src/data/roleCards.ts');
       for (let seed = 1; seed <= 40; seed++) {
         const roles = m.generateCandidates({ company: '字节跳动', jobTitle: '产品经理', seed });
         const sigs = roles.map((r) => `${r.name}|${r.background.education}|${r.background.major}|${r.background.internship}`);
@@ -198,11 +204,13 @@ export const checks = [
     },
   },
   {
-    id: 'S19', area, title: '配置页有「开始设备检测」入口',
+    id: 'S19', area, title: '配置页有进入设备检测的入口（进入面试房间 → PREPARING）',
     async run() {
-      const SetupForm = await load('components/SetupForm.tsx');
+      const SetupForm = await load('src/components/SetupForm.tsx');
       const html = render(SetupForm, { onStart() {}, initialFormat: 'lgd' });
-      contains(html, '开始设备检测');
+      contains(html, '进入面试房间');
+      const app = read('src/App.tsx');
+      assert.ok(/status: 'PREPARING'/.test(app), '开始练习未进入设备检测环节');
     },
   },
 ];

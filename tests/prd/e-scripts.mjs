@@ -25,7 +25,7 @@ const scriptChecks = (format, table, prefix, offset = 0) =>
     id: `${prefix}${i + 1 + offset}`, area,
     title: `${format === 'lgd' ? '群面' : '单面'}引导语 ${transition}`,
     async run() {
-      const m = await load('engine/phaseScripts.ts');
+      const m = await load('src/engine/phaseScripts.ts');
       need(m, 'scriptFor');
       const actual = m.scriptFor(format, transition);
       assert.equal(actual, text);
@@ -38,7 +38,7 @@ export const checks = [
   {
     id: 'E12', area, title: '引导语由 TTS 播报并以字幕气泡展示',
     async run() {
-      const m = await load('engine/phaseScripts.ts');
+      const m = await load('src/engine/phaseScripts.ts');
       need(m, 'scriptToMessage');
       const msg = m.scriptToMessage({ format: 'lgd', transition: 'reading->intro', atMs: 1234, speakerName: '陈锋' });
       assert.equal(msg.type, 'system');
@@ -51,7 +51,7 @@ export const checks = [
   {
     id: 'E13', area, title: '阶段结束前 1 分钟给出时间提醒',
     async run() {
-      const p = await load('engine/phaseEngine.ts');
+      const p = await load('src/engine/phaseEngine.ts');
       need(p, 'WARNING_MS', 'tickPhase');
       assert.equal(p.WARNING_MS, 60000);
       const cfg = { durationsMs: { READING: 180000 } };
@@ -65,7 +65,7 @@ export const checks = [
   {
     id: 'E14', area, title: '打断或提前完成环节时，一句话确认后直接切入下一阶段',
     async run() {
-      const m = await load('engine/phaseScripts.ts');
+      const m = await load('src/engine/phaseScripts.ts');
       need(m, 'shortConfirm');
       const line = m.shortConfirm('lgd', 'intro->free');
       assert.ok(line.length <= 24, `确认语过长: ${line}`);
@@ -75,7 +75,7 @@ export const checks = [
   {
     id: 'E15', area, title: '引导语结构：宣布上一阶段结束 → 说明下一阶段目标时长要求 → 指定发言人/交出发言权',
     async run() {
-      const m = await load('engine/phaseScripts.ts');
+      const m = await load('src/engine/phaseScripts.ts');
       need(m, 'scriptStructure');
       const s = m.scriptStructure('lgd', 'reading->intro');
       assert.ok(s.closing && s.closing.length > 0, '缺少上一阶段结束语');

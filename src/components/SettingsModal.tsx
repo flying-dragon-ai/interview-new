@@ -6,7 +6,7 @@ import {
   type SettingsEntry,
   type SettingsField,
   type SettingsSnapshot,
-} from '../src/settings';
+} from '../settings';
 import {
   LLM_PROVIDERS,
   detectLlmProviderId,

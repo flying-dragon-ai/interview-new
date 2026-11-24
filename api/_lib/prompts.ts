@@ -1,8 +1,8 @@
-import type { InterviewFormat, RoleCard } from '../../types';
-import { cardDisplayRole } from '../../data/roleCards.ts';
-import { USER_INFO } from '../../data/userInfo.ts';
-import { extractKeyPoints } from '../../engine/keyPoints.ts';
-import { guidesToNextKeyPoint, proposesSummary } from '../../engine/discourseSignals.ts';
+import type { InterviewFormat, RoleCard } from '../../src/types';
+import { cardDisplayRole } from '../../src/data/roleCards.ts';
+import { USER_INFO } from '../../src/data/userInfo.ts';
+import { extractKeyPoints } from '../../src/engine/keyPoints.ts';
+import { guidesToNextKeyPoint, proposesSummary } from '../../src/engine/discourseSignals.ts';
 
 /**
  * 服务端 Prompt 资产（PRD 附录 F.0）

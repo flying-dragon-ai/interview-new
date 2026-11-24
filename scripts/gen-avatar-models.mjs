@@ -4,7 +4,7 @@
  *
  * 干什么：data/avatar3dCharacters.ts 里的每个角色 →
  *   生成（文本 → GLB）→ 可选绑骨（Human 骨架 + 待机动画）→ 下载 → public/avatars/3d/<id>.glb
- *   → 写 data/avatarModels.ts 清单（模型 URL、任务 id、规格、实际 credits）。
+ *   → 写 src/data/avatarModels.ts 清单（模型 URL、任务 id、规格、实际 credits）。
  *
  * 成本闸门（AGENTS.md / hyper3d skill）：
  *   - 付费动作统一走 scripts/hyper3d.mjs 包装器（它自己也会再拦一道 --yes）；
@@ -27,13 +27,13 @@ import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { AVATAR_3D_CHARACTERS, buildAvatarPrompt } from '../data/avatar3dCharacters.ts';
+import { AVATAR_3D_CHARACTERS, buildAvatarPrompt } from '../src/data/avatar3dCharacters.ts';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const WRAPPER = path.join(ROOT, 'scripts', 'hyper3d.mjs');
 const WORK = path.join(ROOT, 'tripo-out', 'avatars');
 const PUBLIC_DIR = path.join(ROOT, 'public', 'avatars', '3d');
-const MANIFEST = path.join(ROOT, 'data', 'avatarModels.ts');
+const MANIFEST = path.join(ROOT, 'src', 'data', 'avatarModels.ts');
 
 const argv = process.argv.slice(2);
 const has = (f) => argv.includes(f);
@@ -388,7 +388,7 @@ async function produce(char) {
   };
 }
 
-/** 写清单 data/avatarModels.ts（生成物，别手改） */
+/** 写清单 src/data/avatarModels.ts（生成物，别手改） */
 function writeManifest(entries) {
   const rows = entries
     .map(
@@ -411,10 +411,10 @@ function writeManifest(entries) {
     )
     .join('\n');
   const content = `/**
- * data/avatarModels.ts —— 角色 3D 模型清单（**生成物，别手改**）
+ * src/data/avatarModels.ts —— 角色 3D 模型清单（**生成物，别手改**）
  *
  * 由 scripts/gen-avatar-models.mjs 写入：每个角色一份文生 3D 模型（GLB）。
- * 角色定义与美术设定见 data/avatar3dCharacters.ts。
+ * 角色定义与美术设定见 src/data/avatar3dCharacters.ts。
  * 生成命令：node scripts/gen-avatar-models.mjs --run --yes
  *
  * credits 字段 = 该角色处理期间的钱包净变化。**并行跑多个角色时钱包是共享的，
@@ -422,7 +422,7 @@ function writeManifest(entries) {
  * （生成 0.5 + 绑骨 0.5），整批总消耗看钱包前后的差额。
  */
 
-import type { AvatarModelEntry } from '../types';
+import type { AvatarModelEntry } from '../src/types';
 
 export const AVATAR_MODELS: Record<string, AvatarModelEntry> = {
 ${rows}
@@ -434,7 +434,7 @@ export function findAvatarModel(id: string): AvatarModelEntry | undefined {
 }
 `;
   fs.writeFileSync(MANIFEST, content);
-  log(`  [manifest] data/avatarModels.ts（${entries.length} 条）`);
+  log(`  [manifest] src/data/avatarModels.ts（${entries.length} 条）`);
 }
 
 const ONLY_IDS = val('--ids', null)

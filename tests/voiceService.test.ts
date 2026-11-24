@@ -1,6 +1,6 @@
 import { test, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
-import { VoiceService, detectCapabilities } from '../services/voiceService.ts';
+import { VoiceService, detectCapabilities } from '../src/services/voiceService.ts';
 
 /**
  * 语音服务测试（PRD 4.1.5 / 4.1.6 / 附录 G / TC-04 / TC-10 / TC-12 / TC-13）

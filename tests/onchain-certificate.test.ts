@@ -124,14 +124,14 @@ test('gas 兜底值覆盖 forge 实测（113,337）并留 Monad 冷存储溢价'
 });
 
 test('接线：ReportView 懒加载铸证卡片并带守卫条件', () => {
-  const report = read('components/ReportView.tsx');
+  const report = read('src/components/ReportView.tsx');
   assert.ok(/lazy\(\(\) => import\('\.\/CertificateSection'\)\)/.test(report), '缺少懒加载');
   assert.ok(/isCertConfigured\(\)/.test(report), '缺少配置守卫');
   assert.ok(/wallet\.configured && !wallet\.isLoading/.test(report), '缺少钱包就绪守卫（防 wagmi context 未挂载）');
 });
 
 test('接线：CertificateSection 走 estimateGas + ≤10% buffer（Monad 按 limit 计费）', () => {
-  const cs = read('components/CertificateSection.tsx');
+  const cs = read('src/components/CertificateSection.tsx');
   assert.ok(/estimateGas/.test(cs), '缺少 gas 估算');
   assert.ok(/est \+ est \/ 10n/.test(cs), 'buffer 必须 ≤10%（gas skill）');
   assert.ok(/MINT_GAS_FALLBACK/.test(cs), '缺少估算失败兜底');

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { extractKeyPoints, MAX_DISCUSSIONS_PER_KEY_POINT } from '../engine/keyPoints.ts';
+import { extractKeyPoints, MAX_DISCUSSIONS_PER_KEY_POINT } from '../src/engine/keyPoints.ts';
 
 const TOPIC = `一、背景
 某电商平台用户增长放缓，需要设计拉新方案。

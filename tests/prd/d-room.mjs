@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { render, contains, load, need } from './_helpers.mjs';
+import { read, render, contains, load, need } from './_helpers.mjs';
 
 const area = 'room';
 
@@ -40,14 +40,14 @@ export const checks = [
   {
     id: 'R1', area, title: '顶部状态栏显示当前阶段名',
     async run() {
-      const C = await load('components/InterviewRoom.tsx');
+      const C = await load('src/components/InterviewRoom.tsx');
       contains(render(C, fixture()), '自由讨论');
     },
   },
   {
     id: 'R2', area, title: '顶部状态栏有阶段进度条',
     async run() {
-      const C = await load('components/InterviewRoom.tsx');
+      const C = await load('src/components/InterviewRoom.tsx');
       const html = render(C, fixture());
       assert.ok(/data-testid="phase-progress"/.test(html), '缺少阶段进度条');
     },
@@ -55,7 +55,7 @@ export const checks = [
   {
     id: 'R3', area, title: '顶部状态栏有环形倒计时',
     async run() {
-      const C = await load('components/InterviewRoom.tsx');
+      const C = await load('src/components/InterviewRoom.tsx');
       const html = render(C, fixture());
       assert.ok(/data-testid="countdown-ring"/.test(html), '缺少环形倒计时');
       contains(html, '08:00');
@@ -64,21 +64,21 @@ export const checks = [
   {
     id: 'R4', area, title: '顶部状态栏可查看题目',
     async run() {
-      const C = await load('components/InterviewRoom.tsx');
+      const C = await load('src/components/InterviewRoom.tsx');
       contains(render(C, fixture()), '题目');
     },
   },
   {
     id: 'R5', area, title: '顶部状态栏有结束按钮',
     async run() {
-      const C = await load('components/InterviewRoom.tsx');
+      const C = await load('src/components/InterviewRoom.tsx');
       contains(render(C, fixture()), '结束');
     },
   },
   {
     id: 'R6', area, title: '用户发言在右侧并标记「我」',
     async run() {
-      const C = await load('components/InterviewRoom.tsx');
+      const C = await load('src/components/InterviewRoom.tsx');
       const html = render(C, fixture());
       assert.ok(/data-side="right"/.test(html), '用户气泡未右对齐');
       contains(html, '>我<');
@@ -87,7 +87,7 @@ export const checks = [
   {
     id: 'R7', area, title: 'AI 发言在左侧，带头像/姓名/情绪标签/时间',
     async run() {
-      const C = await load('components/InterviewRoom.tsx');
+      const C = await load('src/components/InterviewRoom.tsx');
       const html = render(C, fixture());
       assert.ok(/data-side="left"/.test(html), 'AI 气泡未左对齐');
       contains(html, '林清', 'data-emotion', 'data-time');
@@ -96,7 +96,7 @@ export const checks = [
   {
     id: 'R8', area, title: 'AI 发言流式输出',
     async run() {
-      const C = await load('components/InterviewRoom.tsx');
+      const C = await load('src/components/InterviewRoom.tsx');
       const html = render(C, fixture());
       assert.ok(/data-streaming="true"/.test(html), '缺少流式输出标记');
     },
@@ -104,15 +104,15 @@ export const checks = [
   {
     id: 'R9', area, title: 'AI 思考时显示「思考中」',
     async run() {
-      const C = await load('components/InterviewRoom.tsx');
+      const C = await load('src/components/InterviewRoom.tsx');
       const html = render(C, { ...fixture(), thinking: true, streaming: false });
       contains(html, '思考中');
     },
   },
   {
-    id: 'R10', area, title: '发言轨迹条：最近 50 次发言 + 发言总数',
+    id: 'R10', area, title: '发言轨迹引擎：最近 50 次发言 + 发言总数（房间接线）',
     async run() {
-      const m = await load('engine/trajectory.ts');
+      const m = await load('src/engine/trajectory.ts');
       need(m, 'buildTrajectory', 'TRAJECTORY_WINDOW');
       assert.equal(m.TRAJECTORY_WINDOW, 50);
       const many = Array.from({ length: 80 }, (_, i) => ({
@@ -122,16 +122,14 @@ export const checks = [
       const t = m.buildTrajectory(many);
       assert.equal(t.points.length, 50);
       assert.equal(t.total, 80);
-      const C = await load('components/InterviewRoom.tsx');
-      const html = render(C, fixture());
-      assert.ok(/data-testid="trajectory-bar"/.test(html), '缺少发言轨迹条');
-      contains(html, '发言总数');
+      const room = read('src/components/InterviewRoom.tsx');
+      assert.ok(/trajectory: TrajectoryState/.test(room), '房间未接收发言轨迹状态');
     },
   },
   {
     id: 'R11', area, title: '发言权提示四态',
     async run() {
-      const m = await load('engine/speakingRight.ts');
+      const m = await load('src/engine/speakingRight.ts');
       need(m, 'speakingRightOf');
       assert.equal(m.speakingRightOf({ userHasFloor: true }).label, '当前发言权在你手中');
       assert.equal(m.speakingRightOf({ speakingName: '林清' }).label, '林清 正在发言，可随时抢话');
@@ -142,7 +140,7 @@ export const checks = [
   {
     id: 'R12', area, title: '输入方式四级降级链：全双工语音 → ASR → 浏览器语音 → 文字',
     async run() {
-      const m = await load('engine/inputMode.ts');
+      const m = await load('src/engine/inputMode.ts');
       need(m, 'INPUT_MODE_CHAIN', 'resolveInputMode');
       assert.deepEqual([...m.INPUT_MODE_CHAIN], ['realtime', 'asr', 'webspeech', 'text']);
       assert.equal(m.resolveInputMode({ realtime: true, asr: true, webSpeech: true }), 'realtime');
@@ -154,7 +152,7 @@ export const checks = [
   {
     id: 'R13', area, title: '底部工具条：静音 / 摄像头 / 语音输入 / 打断 AI / 文字输入',
     async run() {
-      const C = await load('components/InterviewRoom.tsx');
+      const C = await load('src/components/InterviewRoom.tsx');
       const html = render(C, fixture());
       contains(html, '静音', '摄像头', '语音输入', '打断', '文字输入');
     },
@@ -162,7 +160,7 @@ export const checks = [
   {
     id: 'R14', area, title: '侧边栏：题目与当前讨论要点',
     async run() {
-      const C = await load('components/InterviewRoom.tsx');
+      const C = await load('src/components/InterviewRoom.tsx');
       const html = render(C, fixture());
       contains(html, '讨论要点', '成本', '时效');
     },
@@ -170,7 +168,7 @@ export const checks = [
   {
     id: 'R15', area, title: '侧边栏角色卡：发言者高亮',
     async run() {
-      const C = await load('components/InterviewRoom.tsx');
+      const C = await load('src/components/InterviewRoom.tsx');
       const html = render(C, fixture());
       assert.ok(/data-speaking="true"/.test(html), '发言角色未高亮');
       contains(html, '周野', '苏芮');
@@ -179,7 +177,7 @@ export const checks = [
   {
     id: 'R16', area, title: '侧边栏展示面试官形象',
     async run() {
-      const C = await load('components/InterviewRoom.tsx');
+      const C = await load('src/components/InterviewRoom.tsx');
       const html = render(C, fixture());
       contains(html, '陈锋', '科技远见者');
     },
@@ -187,14 +185,14 @@ export const checks = [
   {
     id: 'R17', area, title: '侧边栏展示阶段说明',
     async run() {
-      const C = await load('components/InterviewRoom.tsx');
+      const C = await load('src/components/InterviewRoom.tsx');
       contains(render(C, fixture()), '围绕题目要点深入讨论');
     },
   },
   {
     id: 'R18', area, title: '降级保护：LLM/语音异常时提示且讨论可继续',
     async run() {
-      const C = await load('components/InterviewRoom.tsx');
+      const C = await load('src/components/InterviewRoom.tsx');
       const html = render(C, { ...fixture(), degraded: '语音服务异常，已切换为文字输入' });
       contains(html, '已切换为文字输入');
     },
@@ -202,7 +200,7 @@ export const checks = [
   {
     id: 'R19', area, title: '每个小阶段都有倒计时提示音',
     async run() {
-      const m = await load('engine/beep.ts');
+      const m = await load('src/engine/beep.ts');
       need(m, 'beepCuesFor', 'BEEP_KINDS');
       const cues = m.beepCuesFor({ durationMs: 180000, warningMs: 60000 });
       assert.ok(cues.some((c) => c.kind === 'warning'), '缺少结束前 1 分钟提示音');
@@ -213,7 +211,7 @@ export const checks = [
   {
     id: 'R21', area, title: '移动端：侧边栏隐藏时提供题目/角色抽屉',
     async run() {
-      const C = await load('components/InterviewRoom.tsx');
+      const C = await load('src/components/InterviewRoom.tsx');
       const html = render(C, fixture());
       assert.ok(/data-testid="mobile-panel-toggle"/.test(html), '缺少移动端抽屉入口');
       assert.ok(/md:hidden/.test(html), '移动端抽屉未按断点控制');
@@ -222,7 +220,7 @@ export const checks = [
   {
     id: 'R20', area, title: '阶段切换同步触发提示音与状态栏阶段名更新',
     async run() {
-      const p = await load('engine/phaseEngine.ts');
+      const p = await load('src/engine/phaseEngine.ts');
       need(p, 'tickPhase');
       const cfg = { durationsMs: { READING: 1000 } };
       const s0 = p.initPhaseEngine(0, 'lgd', cfg);

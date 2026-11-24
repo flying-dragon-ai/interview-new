@@ -1,22 +1,22 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { AVATAR_PRESETS } from '../data/avatars.ts';
-import { ROLE_CARDS } from '../data/roleCards.ts';
-import { HOST_CARD, HOST_CARD_ID } from '../data/interviewerCards.ts';
+import { AVATAR_PRESETS } from '../src/data/avatars.ts';
+import { ROLE_CARDS } from '../src/data/roleCards.ts';
+import { HOST_CARD, HOST_CARD_ID } from '../src/data/interviewerCards.ts';
 import {
   AVATAR_3D_CHARACTERS,
   buildAvatarPrompt,
   findAvatar3dCharacter,
   STYLE_BASELINE,
-} from '../data/avatar3dCharacters.ts';
+} from '../src/data/avatar3dCharacters.ts';
 
 /**
  * 角色 3D 资产（文生 3D）的一致性测试
  *
  * 守的是「角色总数 = 13」这个事实：
  *   12 张候选人角色卡 + 1 张主持面试官卡 = 13 个角色，
- *   每个角色在 data/avatars.ts 里对应唯一 AvatarPreset（形象不重复），
- *   每个角色在 data/avatar3dCharacters.ts 里对应唯一一条 3D 美术设定。
+ *   每个角色在 src/data/avatars.ts 里对应唯一 AvatarPreset（形象不重复），
+ *   每个角色在 src/data/avatar3dCharacters.ts 里对应唯一一条 3D 美术设定。
  * 少一个 / 多一个 / 撞号，这里都会红。
  */
 

@@ -65,7 +65,7 @@ export default defineConfig(({ mode }) => {
     plugins: [react(), localApiPlugin(mode), nojekyllPlugin(), stripViteImportQueryForVisionWasm()],
     resolve: {
       alias: {
-        '@': path.resolve(__dirname, '.'),
+        '@': path.resolve(__dirname, 'src'),
       },
     },
     build: {

@@ -36,7 +36,7 @@ export const checks = [
   {
     id: 'H1', area, title: '生成中提示「面试官正在整理评估报告…」',
     async run() {
-      const m = await load('engine/reportCopy.ts');
+      const m = await load('src/engine/reportCopy.ts');
       need(m, 'REPORT_LOADING_TEXT');
       assert.ok(m.REPORT_LOADING_TEXT.includes('面试官正在整理评估报告'));
     },
@@ -44,7 +44,7 @@ export const checks = [
   {
     id: 'H2', area, title: '报告生成目标 ≤20 秒',
     async run() {
-      const m = await load('engine/reportCopy.ts');
+      const m = await load('src/engine/reportCopy.ts');
       need(m, 'REPORT_TARGET_MS');
       assert.equal(m.REPORT_TARGET_MS, 20000);
     },
@@ -52,7 +52,7 @@ export const checks = [
   {
     id: 'H3', area, title: '生成失败可重试',
     async run() {
-      const C = await load('components/ReportView.tsx');
+      const C = await load('src/components/ReportView.tsx');
       const html = render(C, { report: null, error: '网络异常', onRetry() {}, onRestart() {}, onDelete() {} });
       contains(html, '重试');
     },
@@ -60,7 +60,7 @@ export const checks = [
   {
     id: 'H4', area, title: '生成失败可返回主页',
     async run() {
-      const C = await load('components/ReportView.tsx');
+      const C = await load('src/components/ReportView.tsx');
       const html = render(C, { report: null, error: '网络异常', onRetry() {}, onRestart() {}, onDelete() {} });
       contains(html, '返回主页');
     },
@@ -68,7 +68,7 @@ export const checks = [
   {
     id: 'H5', area, title: '综合得分环形图',
     async run() {
-      const C = await load('components/ReportView.tsx');
+      const C = await load('src/components/ReportView.tsx');
       const html = render(C, { report: lgdReport(), onRestart() {}, onDelete() {}, onLocate() {} });
       assert.ok(/data-testid="score-ring"/.test(html), '缺少环形图');
       contains(html, '82');
@@ -77,7 +77,7 @@ export const checks = [
   {
     id: 'H6', area, title: '分维度得分进度条',
     async run() {
-      const C = await load('components/ReportView.tsx');
+      const C = await load('src/components/ReportView.tsx');
       const html = render(C, { report: lgdReport(), onRestart() {}, onDelete() {}, onLocate() {} });
       const bars = html.match(/data-testid="dimension-bar"/g) || [];
       assert.equal(bars.length, 8, `群面应有 8 条维度进度条，实际 ${bars.length}`);
@@ -87,7 +87,7 @@ export const checks = [
   {
     id: 'H7', area, title: '指标标签',
     async run() {
-      const C = await load('components/ReportView.tsx');
+      const C = await load('src/components/ReportView.tsx');
       const html = render(C, { report: lgdReport(), onRestart() {}, onDelete() {}, onLocate() {} });
       assert.ok(/data-testid="metric-tag"/.test(html), '缺少指标标签');
       contains(html, '发言次数');
@@ -96,7 +96,7 @@ export const checks = [
   {
     id: 'H8', area, title: '证据引用带时间戳',
     async run() {
-      const C = await load('components/ReportView.tsx');
+      const C = await load('src/components/ReportView.tsx');
       const html = render(C, { report: lgdReport(), onRestart() {}, onDelete() {}, onLocate() {} });
       contains(html, '01:05', '首先我建议按三个维度拆解');
     },
@@ -104,7 +104,7 @@ export const checks = [
   {
     id: 'H9', area, title: '点击证据可定位到对应发言',
     async run() {
-      const C = await load('components/ReportView.tsx');
+      const C = await load('src/components/ReportView.tsx');
       const html = render(C, { report: lgdReport(), onRestart() {}, onDelete() {}, onLocate() {} });
       assert.ok(/data-message-index="3"/.test(html), '证据缺少定位锚点');
     },
@@ -112,7 +112,7 @@ export const checks = [
   {
     id: 'H10', area, title: '改进建议为编号列表',
     async run() {
-      const C = await load('components/ReportView.tsx');
+      const C = await load('src/components/ReportView.tsx');
       const html = render(C, { report: lgdReport(), onRestart() {}, onDelete() {}, onLocate() {} });
       assert.ok(/<ol/.test(html), '建议不是有序列表');
       contains(html, '多用数据支撑观点');
@@ -121,7 +121,7 @@ export const checks = [
   {
     id: 'H11', area, title: '可删除本次记录（不可恢复）',
     async run() {
-      const C = await load('components/ReportView.tsx');
+      const C = await load('src/components/ReportView.tsx');
       const html = render(C, { report: lgdReport(), onRestart() {}, onDelete() {}, onLocate() {} });
       contains(html, '删除本次记录');
     },
@@ -129,7 +129,7 @@ export const checks = [
   {
     id: 'H12', area, title: '可再来一场',
     async run() {
-      const C = await load('components/ReportView.tsx');
+      const C = await load('src/components/ReportView.tsx');
       const html = render(C, { report: lgdReport(), onRestart() {}, onDelete() {}, onLocate() {} });
       contains(html, '再来一场');
     },
@@ -137,7 +137,7 @@ export const checks = [
   {
     id: 'H13', area, title: '群面报告八维齐全',
     async run() {
-      const m = await load('engine/reportEngine.ts');
+      const m = await load('src/engine/reportEngine.ts');
       const r = m.buildReport({ format: 'lgd', transcripts: [], events: [], sessionStartAt: 0, durationMs: 600000 });
       assert.deepEqual(Object.keys(r.dimensions).sort(), ['communication', 'content', 'leadership', 'stress', 'structure', 'teamwork', 'visual', 'voice']);
     },
@@ -145,7 +145,7 @@ export const checks = [
   {
     id: 'H14', area, title: '单面报告九维齐全',
     async run() {
-      const m = await load('engine/reportEngine.ts');
+      const m = await load('src/engine/reportEngine.ts');
       const r = m.buildReport({ format: 'panel', transcripts: [], events: [], sessionStartAt: 0, durationMs: 600000 });
       assert.deepEqual(Object.keys(r.dimensions).sort(), ['analysis', 'communication', 'growth', 'jobFit', 'motivation', 'questions', 'resilience', 'star', 'voiceVisual']);
     },
@@ -153,7 +153,7 @@ export const checks = [
   {
     id: 'H15', area, title: '群面考察核心：协作、影响与贡献',
     async run() {
-      const m = await load('engine/reportCopy.ts');
+      const m = await load('src/engine/reportCopy.ts');
       need(m, 'CORE_FOCUS');
       assert.ok(m.CORE_FOCUS.lgd.includes('协作'), '群面考察核心缺少协作');
       assert.ok(m.CORE_FOCUS.lgd.includes('贡献'), '群面考察核心缺少贡献');
@@ -162,17 +162,17 @@ export const checks = [
   {
     id: 'H16', area, title: '单面考察核心：个人素质与目标岗位匹配度',
     async run() {
-      const m = await load('engine/reportCopy.ts');
+      const m = await load('src/engine/reportCopy.ts');
       assert.ok(m.CORE_FOCUS.panel.includes('匹配'), '单面考察核心缺少匹配度');
     },
   },
   {
     id: 'H17', area, title: '未开启摄像头时视觉维度标记「本场未开启」',
     async run() {
-      const m = await load('engine/reportEngine.ts');
+      const m = await load('src/engine/reportEngine.ts');
       const r = m.buildReport({ format: 'lgd', transcripts: [], events: [], sessionStartAt: 0, durationMs: 600000, visualEnabled: false });
       assert.equal(r.dimensions.visual.status, 'not_enabled');
-      const C = await load('components/ReportView.tsx');
+      const C = await load('src/components/ReportView.tsx');
       const html = render(C, { report: r, onRestart() {}, onDelete() {}, onLocate() {} });
       contains(html, '本场未开启');
     },

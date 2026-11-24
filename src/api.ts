@@ -1,4 +1,4 @@
-import { fetchWithTimeout } from '../services/http.ts';
+import { fetchWithTimeout } from './services/http.ts';
 
 const API_BASE = '/api';
 
@@ -176,7 +176,7 @@ export async function getMessages(sessionId: number): Promise<MessageRecord[]> {
 // 事件日志批量入库（PRD 4.1.4）
 export async function saveEvents(
   sessionId: number,
-  events: import('../types').GameEvent[]
+  events: import('./types').GameEvent[]
 ): Promise<boolean> {
   if (!sessionId || events.length === 0) return false;
   try {
@@ -194,7 +194,7 @@ export async function saveEvents(
 // 视觉聚合特征批量入库（M6：每秒一条，PRD D.4；聚合数值/枚举才离开浏览器）
 export async function saveVisualFeatures(
   sessionId: number,
-  rows: import('../types').VisualFeatureRow[]
+  rows: import('./types').VisualFeatureRow[]
 ): Promise<boolean> {
   if (!sessionId || rows.length === 0) return false;
   try {
@@ -212,8 +212,8 @@ export async function saveVisualFeatures(
 // 保存报告 v1.5（reports JSONB 列）
 export async function saveReport(params: {
   sessionId: number;
-  report: import('../types').InterviewReport;
-  legacy?: import('../types').FeedbackData;
+  report: import('./types').InterviewReport;
+  legacy?: import('./types').FeedbackData;
 }): Promise<boolean> {
   try {
     const res = await fetchWithTimeout(`${API_BASE}/feedback`, {
@@ -248,22 +248,22 @@ export async function getFeedback(sessionId: number) {
 }
 
 // 触发服务端面后分析（/api/sessions/{id}/analyze）
-export async function triggerAnalyze(sessionId: number): Promise<import('../types').InterviewReport | null> {
+export async function triggerAnalyze(sessionId: number): Promise<import('./types').InterviewReport | null> {
   try {
     const res = await fetchWithTimeout(`${API_BASE}/sessions/${sessionId}/analyze`, { method: 'POST' });
     if (!res.ok) return null;
-    return await parseJson<import('../types').InterviewReport>(res);
+    return await parseJson<import('./types').InterviewReport>(res);
   } catch {
     return null;
   }
 }
 
 // 预设形象列表
-export async function getAvatarPresets(): Promise<import('../types').AvatarPreset[]> {
+export async function getAvatarPresets(): Promise<import('./types').AvatarPreset[]> {
   try {
     const res = await fetchWithTimeout(`${API_BASE}/avatars/presets`);
     if (!res.ok) return [];
-    const data = await parseJson<{ presets: import('../types').AvatarPreset[] }>(res);
+    const data = await parseJson<{ presets: import('./types').AvatarPreset[] }>(res);
     return data?.presets ?? [];
   } catch {
     return [];

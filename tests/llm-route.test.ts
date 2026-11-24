@@ -1,8 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { ReplyContentSplitter, buildReplyPayload, cleanTopicText, readPayload, resolveReplyCard, voiceShareOf } from '../api/_lib/llmRoute.ts';
-import { HOST_CARD } from '../data/interviewerCards.ts';
-import { ROLE_CARDS } from '../data/roleCards.ts';
+import { HOST_CARD } from '../src/data/interviewerCards.ts';
+import { ROLE_CARDS } from '../src/data/roleCards.ts';
 
 const card = ROLE_CARDS.find((item) => item.id === 'ib_analyst')!;
 

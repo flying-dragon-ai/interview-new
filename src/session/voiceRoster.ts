@@ -1,6 +1,6 @@
-import type { InterviewFormat, RoleCard } from '../../types.ts';
-import { HOST_CARD } from '../../data/interviewerCards.ts';
-import type { VoiceSpeaker } from '../../services/realtimeVoiceRouter.ts';
+import type { InterviewFormat, RoleCard } from '../types.ts';
+import { HOST_CARD } from '../data/interviewerCards.ts';
+import type { VoiceSpeaker } from '../services/realtimeVoiceRouter.ts';
 
 /**
  * 本场要出声的角色。

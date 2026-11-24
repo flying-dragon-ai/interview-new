@@ -1,9 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { DEFAULT_PANEL_SIZE } from '../types.ts';
-import { autoSelectPanel, autoSelectRoles, validatePanelSelection, validateSelection } from '../engine/roleSelector.ts';
+import { DEFAULT_PANEL_SIZE } from '../src/types.ts';
+import { autoSelectPanel, autoSelectRoles, validatePanelSelection, validateSelection } from '../src/engine/roleSelector.ts';
 import { buildTopicPrompt } from '../api/_lib/prompts.ts';
-import { generateTopicStream } from '../services/geminiService.ts';
+import { generateTopicStream } from '../src/services/geminiService.ts';
 
 test('default panel has two valid interviewers; LGD continues to allocate three AI candidates', () => {
   assert.equal(DEFAULT_PANEL_SIZE, 2);

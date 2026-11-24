@@ -31,27 +31,27 @@ export const checks = [
   {
     id: 'K4', area, title: 'StepFun Realtime 全双工语音',
     async run() {
-      const src = read('api/realtime-token.ts') + read('services/realtimeClient.ts');
+      const src = read('api/realtime-token.ts') + read('src/services/realtimeClient.ts');
       assert.ok(/realtime/i.test(src), '缺少 Realtime 通道');
-      const m = await load('engine/inputMode.ts');
+      const m = await load('src/engine/inputMode.ts');
       assert.equal(m.INPUT_MODE_CHAIN[0], 'realtime');
     },
   },
   {
     id: 'K5', area, title: '浏览器 Web Speech API 兜底',
     async run() {
-      const src = read('services/voiceService.ts');
+      const src = read('src/services/voiceService.ts');
       assert.ok(/webkitSpeechRecognition|SpeechRecognition/.test(src), '缺少 Web Speech 兜底');
     },
   },
   {
     id: 'K6', area, title: '每位角色独立音色',
     async run() {
-      const m = await load('data/roleCards.ts');
+      const m = await load('src/data/roleCards.ts');
       const roles = m.generateCandidates({ company: '字节跳动', jobTitle: '产品经理', seed: 9 });
       const voices = roles.map((r) => r.voice.voice_id);
       assert.equal(new Set(voices).size, 3, `候选人音色重复: ${voices}`);
-      const iv = await load('data/interviewers.ts');
+      const iv = await load('src/data/interviewers.ts');
       const host = iv.hostInterviewerFor({ company: '字节跳动', jobTitle: '产品经理' });
       assert.ok(host.voiceId && !voices.includes(host.voiceId), '主持面试官音色与候选人重复');
     },

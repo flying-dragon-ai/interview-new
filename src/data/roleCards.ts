@@ -372,7 +372,7 @@ const CANDIDATE_VOICES = [
 
 /**
  * 候选人形象：5 个真实 AvatarPreset（与 6 位面试官的形象不重叠），每场挑 3 个不同形象。
- * preset_id 同时就是 3D 模型 id（见 data/avatarModels.ts）。选择卡片的 3D 形象位已下线，
+ * preset_id 同时就是 3D 模型 id（见 src/data/avatarModels.ts）。选择卡片的 3D 形象位已下线，
  * 该映射只用于 3D 资产产线与检视台，不再影响 UI。
  */
 const CANDIDATE_AVATARS = ['consultant_01', 'brand_01', 'ops_01', 'expert_01', 'hr_01'];

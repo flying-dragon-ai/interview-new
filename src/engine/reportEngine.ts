@@ -27,7 +27,7 @@ import { SUMMARY_BONUS } from './summaryIntent.ts';
  * + AI 语义分析（0-100 子分，由 /api/analyze 注入）
  * + 证据池（原话 + 时间戳 + 消息序号，报告里可点击定位）
  *
- * 群面 8 维 / 单面 9 维，权重见 engine/scoring.ts。
+ * 群面 8 维 / 单面 9 维，权重见 src/engine/scoring.ts。
  */
 
 export type { DimensionResult, InterviewReport };

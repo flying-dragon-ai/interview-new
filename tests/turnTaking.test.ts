@@ -14,11 +14,11 @@ import {
   registerSpeak,
   registerInterrupt,
   registerUserMissedTurn,
-} from '../engine/turnTaking.ts';
-import { ROLE_CARDS } from '../data/roleCards.ts';
-import type { RoleCard } from '../types.ts';
-import type { TurnTakingState } from '../engine/turnTaking.ts';
-import { createRng } from '../engine/roleSelector.ts';
+} from '../src/engine/turnTaking.ts';
+import { ROLE_CARDS } from '../src/data/roleCards.ts';
+import type { RoleCard } from '../src/types.ts';
+import type { TurnTakingState } from '../src/engine/turnTaking.ts';
+import { createRng } from '../src/engine/roleSelector.ts';
 const highConflict = ROLE_CARDS.find((c) => c.id === 'ib_analyst')!;
 const highCoop = ROLE_CARDS.find((c) => c.id === 'strategy_consultant')!;
 const neutral = ROLE_CARDS.find((c) => c.id === 'ops_director')!;

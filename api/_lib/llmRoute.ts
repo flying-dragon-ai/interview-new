@@ -1,7 +1,7 @@
 import type { VercelResponse } from '@vercel/node';
-import type { GameEvent, Message, RoleCard, VisualFeatureRow } from '../../types.ts';
-import { findRoleCard } from '../../data/roleCards.ts';
-import { HOST_CARD, isHostCard } from '../../data/interviewerCards.ts';
+import type { GameEvent, Message, RoleCard, VisualFeatureRow } from '../../src/types.ts';
+import { findRoleCard } from '../../src/data/roleCards.ts';
+import { HOST_CARD, isHostCard } from '../../src/data/interviewerCards.ts';
 import {
   buildFeedbackPrompt,
   buildHostPrompt,

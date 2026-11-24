@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { buildReplyPrompt, buildTopicPrompt, buildAnalysisPrompt, personaDescription, formatTs } from '../api/_lib/prompts.ts';
-import { ROLE_CARDS } from '../data/roleCards.ts';
+import { ROLE_CARDS } from '../src/data/roleCards.ts';
 
 const card = ROLE_CARDS.find((c) => c.id === 'ib_analyst')!;
 
