@@ -3,7 +3,7 @@ set -euo pipefail
 cd "$(dirname "$0")"
 
 # 基准：完整测试套件（TAP 输出，机器可读）
-out=$(node --test --reporter tap tests/*.test.ts 2>&1 || true)
+out=$(node --test --test-reporter tap tests/*.test.ts 2>&1 || true)
 
 pass=$(printf '%s\n' "$out" | rg -o '^# pass [0-9]+' | head -1 | rg -o '[0-9]+' || true)
 fail=$(printf '%s\n' "$out" | rg -o '^# fail [0-9]+' | head -1 | rg -o '[0-9]+' || true)
