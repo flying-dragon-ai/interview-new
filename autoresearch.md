@@ -89,3 +89,14 @@ fail>0 时脚本以非零退出并列出失败的测试名。
   visionClient start/stop 竞态守卫（泄漏 interval + document listener）。
 - 误报排除：sessionController 双重 commitAiUtterance 疑虑（playAiLine 各层均不抛，不可达）；
   payStore orders limit（SQL 层已钳 1-200）；reportEngine 等（见各轮 ASI）。
+- Exp6 (406): 消息 id 同毫秒碰撞（单调序号）；管理令牌 === 比较改常数时间
+  （http.ts tokenEquals，对齐 stepfun.verifyToken 姿态）；DB_POOL_MAX 非法值回落 3；
+  index.html Google Fonts 渲染阻塞改 media=print 异步（build+check-bundle 验证）。
+- Exp7 (408): ① api/pay.ts 查单退款谓词漏判 refund_fee（notify 路径三字段、query 只查
+  两个）→ 已退款订单查单会把 REFUNDED 翻回 PAID（金额状态污染）；对齐谓词 + 行为级回归。
+  ② App.finishSimulation 旧报告晚归竞态 → runId 守卫。
+- 终局验证：pnpm verify 全绿（secrets/typecheck/408 tests/build/bundle 门禁）；
+  test:prd 一致性 100%（60/60）；test:acceptance 18/18。
+- 审计覆盖：src/{session,services,engine,vision,components,data,wallet}、api/ 全部、
+  server/ 全部、scripts/ 全部、indexer（仅 README）、tests（只增不删）。两个并行子代理
+  报告均经主会话逐行核实后才修；后端子代理输出损坏弃用，后端由主会话亲审。
