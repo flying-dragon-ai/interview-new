@@ -274,7 +274,9 @@ export function registerSpeak(
   now: number
 ): TurnTakingState {
   const recent = { ...state.recentSpeaks };
-  recent[speaker] = [...(recent[speaker] ?? []), now];
+  // 窗口外的时间戳就地剪枝：recentSpeakRatio 读取时本来就按 60s 窗口过滤，
+  // 不剪枝的话长会话（30min+）里数组无限增长，且每次过滤都是全量扫描
+  recent[speaker] = [...(recent[speaker] ?? []), now].filter((t) => t >= now - RECENT_WINDOW_MS);
   const consecutive = { ...state.consecutiveSpeaks };
   if (state.currentSpeaker && state.currentSpeaker !== speaker) {
     consecutive[state.currentSpeaker] = 0;

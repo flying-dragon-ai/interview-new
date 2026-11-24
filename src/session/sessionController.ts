@@ -1070,7 +1070,9 @@ export class SessionController {
   }
 
   private silenceMs(now: number): number {
-    return Math.max(0, now - Math.max(this.speakEndsAt, this.sessionStartAt));
+    // 沉默下限与 shouldNudgeHost 的 quietFor 同口径：刚发生 barge-in 但
+    // speakEndsAt 已被清零时，沉默不能从会话起点起算（那会让 w3 项永远顶格）
+    return Math.max(0, now - Math.max(this.speakEndsAt, this.bargedInAt, this.sessionStartAt));
   }
 
   private withinBargeInHold(now: number): boolean {

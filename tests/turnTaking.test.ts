@@ -79,6 +79,23 @@ test('B.3: 最近发言占比降低得分（w4）', () => {
   assert.ok(score < neutralScore);
 });
 
+test('B.3: registerSpeak 按 60s 窗口就地剪枝 recentSpeaks（长会话不无限增长）', () => {
+  let state = createTurnState();
+  // 0..99s 每 1s 发言一次（100 条）
+  for (let t = 0; t < 100; t += 1) {
+    state = registerSpeak(state, highConflict.id, t * 1000);
+  }
+  // 第 100 秒再发言：窗口外（< 40s）的时间戳应被剪掉
+  state = registerSpeak(state, highConflict.id, 100 * 1000);
+  const kept = state.recentSpeaks[highConflict.id] ?? [];
+  assert.ok(kept.length <= 61, `剪枝后应 ≤ 窗口容量（61），实际 ${kept.length}`);
+  assert.ok(kept.every((t) => t >= 40_000), '剪枝后不得残留窗口外时间戳');
+  // 语义不变：窗口内占比与剪枝前等价
+  assert.equal(recentSpeakRatio(state, highConflict.id, 100 * 1000), 1);
+  // 60s 窗口外读取 → 占比归零（读取侧过滤与剪枝一致）
+  assert.equal(recentSpeakRatio(state, highConflict.id, 161 * 1000), 0);
+});
+
 test('B.6: 用户连续 2 次未获发言权 → 强制分配', () => {
   let state = createTurnState();
   state = registerUserMissedTurn(state);
