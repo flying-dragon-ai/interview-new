@@ -97,6 +97,11 @@ test('transcript / replyRequest：用户消息与打断事件字段完整', () =
   assert.equal(message.startMs, 4_000);
   assert.ok((message.endMs ?? 0) >= 4_800);
 
+  // 回归：同一毫秒两条同来源消息 id 必须不同（React key 不碰撞）
+  const sameMs = buildUserMessage({ text: '第二条', sentAt: 5_000, sessionStartAt: 1_000, source: 'realtime', senderName: '陈明' });
+  assert.notEqual(message.id, sameMs.id, '同毫秒用户消息 id 碰撞');
+  assert.match(message.id, /^5000-user-\d+$/, 'id 应带单调序号');
+
   const event = interruptEvent('user', 'ib_analyst', 40, 'user_barge_in_realtime');
   assert.equal(event.event_type, 'interrupt');
   assert.equal(event.metadata?.rule, 'user_barge_in_realtime');

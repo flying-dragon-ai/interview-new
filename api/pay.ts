@@ -1,7 +1,7 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { getPool, isDatabaseConfigured } from './_lib/db.ts';
-import { getClientIp } from './_lib/http.ts';
 import { checkRateLimit } from './_lib/ratelimit.ts';
+import { getClientIp, tokenEquals } from './_lib/http.ts';
 import {
   amountEquals,
   buildPagePayForm,
@@ -99,7 +99,7 @@ function requireAdmin(request: VercelRequest): boolean {
   if (!expected) return false;
   const header = request.headers['x-admin-token'];
   const provided = Array.isArray(header) ? header[0] : header;
-  return typeof provided === 'string' && provided === expected;
+  return typeof provided === 'string' && tokenEquals(provided, expected);
 }
 
 function escapeHtml(value: string): string {

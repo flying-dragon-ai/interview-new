@@ -15,6 +15,7 @@ import {
   type AlipayConfig,
 } from '../api/_lib/alipay.ts';
 import { DEFAULT_CATALOG, findSku, getCatalog, resetCatalogCache } from '../api/_lib/payCatalog.ts';
+import { tokenEquals } from '../api/_lib/http.ts';
 import { newOutTradeNo } from '../api/_lib/payStore.ts';
 import payHandler from '../api/pay.ts';
 
@@ -412,4 +413,12 @@ test('callGateway：网关挂死时按 timeoutMs 快速失败（不烧满函数�
   } finally {
     globalThis.fetch = originalFetch;
   }
+});
+
+// ---------------------------------------------------------------- 管理令牌比较
+
+test('tokenEquals：常数时间比较，长度不等直接 false', () => {
+  assert.ok(tokenEquals('admin-secret-token', 'admin-secret-token'), '相同令牌必须通过');
+  assert.equal(tokenEquals('admin-secret-tokeN', 'admin-secret-token'), false, '内容不同必须拒绝');
+  assert.equal(tokenEquals('short', 'a-much-longer-token'), false, '长度不等不得抛异常');
 });

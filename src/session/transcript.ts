@@ -20,10 +20,14 @@ export interface AiUtterance {
   emotion?: string;
 }
 
+// 消息 id 加单调序号：同一毫秒内两条同来源消息（实时转写与文字输入并发、
+// 同一角色毫秒级连发）会让 `${ts}-${sender}` 形态碰撞 → React key 冲突
+let messageSeq = 0;
+
 export function buildUserMessage(utterance: UserUtterance): Message {
   const startMs = utterance.sentAt - utterance.sessionStartAt;
   return {
-    id: `${utterance.sentAt}-user`,
+    id: `${utterance.sentAt}-user-${(messageSeq += 1)}`,
     senderId: 'user',
     senderName: utterance.senderName,
     content: utterance.text,
@@ -39,7 +43,7 @@ export function buildUserMessage(utterance: UserUtterance): Message {
 
 export function buildAiMessage(utterance: AiUtterance): Message {
   return {
-    id: `${utterance.endedAt}-${utterance.cardId}`,
+    id: `${utterance.endedAt}-${utterance.cardId}-${(messageSeq += 1)}`,
     senderId: utterance.cardId,
     senderName: utterance.cardName,
     content: utterance.content,

@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import type { VercelRequest } from '@vercel/node';
 
 /** 客户端 IP（限流用）：x-forwarded-for 首段 → socket 地址 */
@@ -21,4 +22,11 @@ export function isTokenRoute(req: VercelRequest, kind: 'asr' | 'tts'): boolean {
   if ((Array.isArray(route) ? route[0] : route) === 'token') return true;
   const url = req.url ?? '';
   return new RegExp(`/api/${kind}-token(?:[?#]|$)`).test(url);
+}
+
+/** 常数时间令牌比较（长度不等直接 false；对齐 stepfun.verifyToken 的防时序侧信道做法） */
+export function tokenEquals(provided: string, expected: string): boolean {
+  const a = Buffer.from(provided);
+  const b = Buffer.from(expected);
+  return a.length === b.length && crypto.timingSafeEqual(a, b);
 }

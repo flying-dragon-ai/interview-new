@@ -1,5 +1,5 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
-import { getClientIp } from './_lib/http.ts';
+import { getClientIp, tokenEquals } from './_lib/http.ts';
 import {
   CONFIG_GROUPS,
   configFilePath,
@@ -76,7 +76,7 @@ function providedToken(request: VercelRequest): string {
 function authorize(request: VercelRequest): { ok: boolean; reason?: string } {
   const expected = adminToken();
   if (expected) {
-    return providedToken(request) === expected
+    return tokenEquals(providedToken(request), expected)
       ? { ok: true }
       : { ok: false, reason: '令牌不正确（SETTINGS_ADMIN_TOKEN）' };
   }

@@ -5,7 +5,12 @@
     <link rel="icon" href="data:," />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>AI 面试练习</title>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <!-- 字体异步加载：渲染阻塞外链在国内会拖慢白屏（fonts.googleapis.com 慢/不可达）。
+         media=print 先不阻塞渲染，加载完成后切回 all；无 JS 环境退回同步加载。 -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
+    <noscript>
+      <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    </noscript>
     <script>
         window.process = window.process || { env: {} };
     </script>
