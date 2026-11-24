@@ -1,6 +1,6 @@
 # ECS 全自动 CI/CD + 机上 AI
 
-> 本文是 `DEPLOY_VERCEL.md` 第 9 节的落地版。Vercel 那条线的结论仍然成立
+> 本文是 `vercel.md` 第 9 节的落地版。Vercel 那条线的结论仍然成立
 > （`*.vercel.app` 被污染，绑自有域名即通），本文是另一条路：一台自己的 ECS，
 > 完整后端能力、无函数个数/时长限制、日志和进程都在自己手里。
 
@@ -11,7 +11,7 @@
 | 文件 | 作用 |
 |---|---|
 | `server/prod-api.ts` | 生产 HTTP 服务器。把 `api/` 下 12 个 Vercel handler 挂到原生 Node 上，补齐 `response.status/json/send`、`request.query`、`request.body` 三套平台扩展，接管 `/api/realtime` 的 WebSocket upgrade，外加静态托管与 SPA 兜底、`/healthz`、优雅退出 |
-| `Dockerfile` | 四阶段构建。运行时只留 `dist/` + `api/` + `engine/` + `data/` + `services/voiceBinding.ts` + `server/` + 生产依赖，非 root 运行，`tini` 收信号 |
+| `Dockerfile` | 四阶段构建。运行时只留 `dist/` + `api/` + `src/engine/` + `src/data/` + `src/services/voiceBinding.ts` + `server/` + 生产依赖，非 root 运行，`tini` 收信号 |
 | `docker-compose.yml` | `app` + `caddy` + 可选 `db`（`--profile localdb`）。日志轮转、健康检查、`depends_on` 软依赖 |
 | `Caddyfile` | 自动 HTTPS、HTTP→HTTPS 跳转、WebSocket 长连接、全部 `/api/*` 关闭响应缓冲（SSE 必需） |
 | `scripts/ecs/bootstrap.sh` | 一次性初始化：Docker + compose 插件、镜像加速、swap、防火墙、`deploy` 用户、`/opt/interview` 目录、`app.env` 模板 |
@@ -20,7 +20,7 @@
 | `.github/workflows/ci.yml` | 门禁：密钥扫描 / 类型 / 单测 / 构建 / 体积 |
 
 已验证：`pnpm run typecheck` 通过；`server/prod-api.ts` 在本机实跑，`/healthz` 200、
-`/api/avatars` 200（证明 `data/` 真被加载）、`/api` 与未知路径返回 JSON 404、静态与 SPA 兜底正常。
+`/api/avatars` 200（证明 `src/data/` 真被加载）、`/api` 与未知路径返回 JSON 404、静态与 SPA 兜底正常。
 
 ---
 
@@ -393,7 +393,7 @@ df -h /; du -sh /var/lib/docker                            # 磁盘告警先看�
 | 现象 | 原因 | 处置 |
 |---|---|---|
 | `deploy.sh` 卡在 pull | GHCR 在大陆拉不动 | 换 ACR，见 §5 |
-| 容器起来但立刻退出 | 运行时常量缺失（`DEEPSEEK_API_KEY` 等）或 `ERR_MODULE_NOT_FOUND` | `docker compose logs app`；确认镜像含 `engine/`、`data/`、`services/voiceBinding.ts` |
+| 容器起来但立刻退出 | 运行时常量缺失（`DEEPSEEK_API_KEY` 等）或 `ERR_MODULE_NOT_FOUND` | `docker compose logs app`；确认镜像含 `src/engine/`、`src/data/`、`src/services/voiceBinding.ts` |
 | `/healthz` 200 但 `/api/llm` 500 | LLM key 或 base URL 错 | `/healthz` 只看进程活性，不看依赖；查 app 日志里的上游错误 |
 | 接口 200 但回复一次性吐完 | Caddy 缓冲没关 | 确认 `Caddyfile` 里 `/api/*` 有 `flush_interval -1`，且请求真的走了 `handle /api/*` |
 | `/api/realtime` 连不上 | WS 被通用 `/api/*` 规则吃掉 | `Caddyfile` 里 `@ws` 必须在 `handle /api/*` 之前 |
@@ -406,7 +406,7 @@ df -h /; du -sh /var/lib/docker                            # 磁盘告警先看�
 
 ## 10. 这条线 vs Vercel 线
 
-| | ECS（本文） | Vercel（DEPLOY_VERCEL.md） |
+| | ECS（本文） | Vercel（vercel.md） |
 |---|---|---|
 | 成本 | 腾讯/阿里香港轻量 2C2G 约 ¥25-32/月 | 域名 ¥55-90/年 + Hobby ¥0 |
 | 函数个数/时长限制 | 无 | Hobby 12 个 / 300s |

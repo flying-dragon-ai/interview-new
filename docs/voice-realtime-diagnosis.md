@@ -3,10 +3,10 @@
 > 结论先行：实时语音（StepFun Realtime 全双工）**不是一处坏掉，而是四处**——两处让它
 > 根本进不去，两处让它在失败后不肯承认。全部已在本次改动里修掉，并留了离线回归。
 >
-> 排查对象：`services/realtimeClient.ts` · `services/realtimeVoiceRouter.ts` ·
-> `services/voiceLanes.ts` · `server/realtime-proxy.ts` · `api/realtime-token.ts` ·
-> `src/session/sessionController.ts` · `engine/deviceCheck.ts` · `engine/inputMode.ts` ·
-> `components/RoomStage.tsx`
+> 排查对象：`src/services/realtimeClient.ts` · `src/services/realtimeVoiceRouter.ts` ·
+> `src/services/voiceLanes.ts` · `server/realtime-proxy.ts` · `api/realtime-token.ts` ·
+> `src/session/sessionController.ts` · `src/engine/deviceCheck.ts` · `src/engine/inputMode.ts` ·
+> `src/components/RoomStage.tsx`
 
 ## 0. 链路事实（先说清楚它本来该怎么跑）
 
@@ -29,7 +29,7 @@
 
 ## 1. 根因
 
-### 根因 A：网络探测打了一个不存在的路由（`engine/deviceCheck.ts:116`，改前）
+### 根因 A：网络探测打了一个不存在的路由（`src/engine/deviceCheck.ts:116`，改前）
 
 ```ts
 const res = await fetcher('/api/health');   // 改前
@@ -47,13 +47,13 @@ const res = await fetcher('/api/health');   // 改前
 `networkDown` 分支 → `inputMode: 'webspeech'`、`degraded: true`、理由「网络不可用」。
 **任何调用它的地方都会把每一场都判成弱网**，realtime 连候选都进不去。
 
-当前线上没爆，是因为 `components/DeviceCheck.tsx` 自己另写了一份探测
+当前线上没爆，是因为 `src/components/DeviceCheck.tsx` 自己另写了一份探测
 （`fetch('/api/avatars/presets')`），绕过了这个函数——所以这是一个**已经在仓库里、
 只等下一个调用者踩的雷**，不是"没坏"。修法：探测目标改成路由表里真实存在的
 `/api/avatars/presets`（GET、无鉴权、无外部依赖），并导出成常量 `NETWORK_PROBE_PATH`
-（`engine/deviceCheck.ts:136`），让断言能直接对着生产路由表校验。
+（`src/engine/deviceCheck.ts:136`），让断言能直接对着生产路由表校验。
 
-### 根因 B：设备检测阶段无法判断「实时链路可不可用」（`engine/deviceCheck.ts`）
+### 根因 B：设备检测阶段无法判断「实时链路可不可用」（`src/engine/deviceCheck.ts`）
 
 `resolveDegradation()` 的输入只有 mic / camera / speaker / network。它能判断
 「麦克风有没有声」「网络通不通」，但判断不了两件真正决定 realtime 的事：
@@ -65,16 +65,16 @@ const res = await fetcher('/api/health');   // 改前
 语音。进房后必然失败一次，再降级。用户看到的是：设备检测全绿 → 进房 → 没声音。
 
 修法：
-- `engine/deviceCheck.ts` 新增 `probeRealtime()`（`engine/deviceCheck.ts:168`）：
+- `src/engine/deviceCheck.ts` 新增 `probeRealtime()`（`src/engine/deviceCheck.ts:168`）：
   POST `/api/realtime-token`，503 → 不可用；200 + `ws:'unavailable'` → 不可用；
 - `DeviceState` 增加可选 `realtime?: CheckStatus`；
 - `resolveDegradation()` 在弱网分支之后、默认分支之前加一条
   `state.realtime === 'failed'` → `inputMode: 'asr'` + `degraded: true` + 具体理由
-  （`engine/deviceCheck.ts:108`）；
-- `components/DeviceCheck.tsx` 进房前并行探一次，检测页直接显示
+  （`src/engine/deviceCheck.ts:108`）；
+- `src/components/DeviceCheck.tsx` 进房前并行探一次，检测页直接显示
   「实时语音不可用：<原因> · 本场用按键说话」。
 
-### 根因 C：失败之后 UI 不收敛，输入模式是死的（`components/RoomStage.tsx`）
+### 根因 C：失败之后 UI 不收敛，输入模式是死的（`src/components/RoomStage.tsx`）
 
 `SessionController` 会把 `realtimeStatus` 从 `'connecting'` 推到 `'active'` 或
 `'fallback'`（`src/session/sessionController.ts:338/896/904/913`），但 `RoomStage`
@@ -91,15 +91,15 @@ const res = await fetcher('/api/health');   // 改前
    `if (!this.voice || this.isRealtimeActive()) return;` —— 直接返回，
    但 UI 已经把 `listening` 置成 `true`。**按钮卡在"正在听"，麦克风什么都没录。**
 
-修法（`components/RoomStage.tsx:79-105`）：
+修法（`src/components/RoomStage.tsx:79-105`）：
 - `realtimeActive = snapshot.realtimeStatus === 'active'` → 按键语义改为纯抢话
   （`controller.bargeIn()` 后立刻返回，不进入 listening）；
 - `mode = effectiveInputMode(inputMode, snapshot.realtimeStatus, caps)`
-  （`engine/inputMode.ts:71`）：`fallback` 时按 asr → webspeech → text 逐级降级，
+  （`src/engine/inputMode.ts:71`）：`fallback` 时按 asr → webspeech → text 逐级降级，
   `off/connecting/active` 不改写（connecting 期间不许闪降级）；
 - `buildRoomView({ inputMode: mode })`，界面标题与实际通道一致。
 
-### 根因 D：serverless 部署在"假装有实时语音"（`api/realtime-token.ts` + `services/realtimeClient.ts`）
+### 根因 D：serverless 部署在"假装有实时语音"（`api/realtime-token.ts` + `src/services/realtimeClient.ts`）
 
 Vercel 上 `api/realtime-token` 会正常签凭证（key 配了的话），但 `/api/realtime` 的
 `upgrade` 请求没有任何进程接管——`server/prod-api.ts:277` 的 upgrade 处理只在
@@ -108,15 +108,15 @@ Vercel 上 `api/realtime-token` 会正常签凭证（key 配了的话），但 `
 
 修法：
 - `api/realtime-token.ts:24` 增加 `ws: process.env.VERCEL ? 'unavailable' : 'proxy'`；
-- `services/realtimeClient.ts:146` 见到 `ws === 'unavailable'` 直接抛
+- `src/services/realtimeClient.ts:146` 见到 `ws === 'unavailable'` 直接抛
   `RealtimeUnavailableError`，一次握手都不发；
 - 与根因 B 的 `probeRealtime()` 配合，进房前就已经知道结果。
 
 ## 2. 未能离线证实的点（如实记录）
 
 `RealtimeClient` 依赖 `conversation.item.input_audio_transcription.completed` 拿用户
-语音的最终转写（`services/realtimeClient.ts:381`），但 `session.update` 里**没有**
-`input_audio_transcription` 字段（`services/realtimeClient.ts:232`）。
+语音的最终转写（`src/services/realtimeClient.ts:381`），但 `session.update` 里**没有**
+`input_audio_transcription` 字段（`src/services/realtimeClient.ts:232`）。
 
 - OpenAI Realtime 协议里这个字段是必须显式开启的；
 - `docs/stepfun-realtime-notes.md` §2 的 `session.update` 可配置项清单里**没有**它，
@@ -138,12 +138,12 @@ Vercel 上 `api/realtime-token` 会正常签凭证（key 配了的话），但 `
 
 | 文件 | 改动 |
 |---|---|
-| `engine/deviceCheck.ts` | 探测目标改真实路由（导出 `NETWORK_PROBE_PATH`）；新增 `probeRealtime()`；`DeviceState.realtime`；`resolveDegradation` 增加实时不可用分支 |
-| `engine/inputMode.ts` | 新增 `effectiveInputMode(base, realtimeStatus, caps)` 与 `RealtimeStatus` |
-| `components/DeviceCheck.tsx` | 进房前并行探测网络与实时链路；检测页显示实时语音可用性；`onReady` 带上 `realtime` |
-| `components/RoomStage.tsx` | 消费 `snapshot.realtimeStatus`；`realtimeActive` 时按键=抢话；渲染实际可用的 `mode` |
+| `src/engine/deviceCheck.ts` | 探测目标改真实路由（导出 `NETWORK_PROBE_PATH`）；新增 `probeRealtime()`；`DeviceState.realtime`；`resolveDegradation` 增加实时不可用分支 |
+| `src/engine/inputMode.ts` | 新增 `effectiveInputMode(base, realtimeStatus, caps)` 与 `RealtimeStatus` |
+| `src/components/DeviceCheck.tsx` | 进房前并行探测网络与实时链路；检测页显示实时语音可用性；`onReady` 带上 `realtime` |
+| `src/components/RoomStage.tsx` | 消费 `snapshot.realtimeStatus`；`realtimeActive` 时按键=抢话；渲染实际可用的 `mode` |
 | `api/realtime-token.ts` | 下发 `ws: 'proxy' \| 'unavailable'` |
-| `services/realtimeClient.ts` | 识别 `ws:'unavailable'`，不再白付两次握手 |
+| `src/services/realtimeClient.ts` | 识别 `ws:'unavailable'`，不再白付两次握手 |
 | `tests/realtime-diagnosis.test.ts` | 新增：探测目标必须在路由表里、降级链、UI 接线、token 契约 |
 
 ## 4. 验证

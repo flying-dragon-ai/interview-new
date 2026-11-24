@@ -139,7 +139,7 @@ ALIPAY_GATEWAY=https://openapi-sandbox.dl.alipaydev.com/gateway.do
 | `api/pay.ts` | 统一入口，按 `?action=` 分发 |
 | `db/migration-v0.9-pay.sql` | 建表 SQL（服务端首次调用会自动建，手工跑也行） |
 | `src/pay.ts` | 前端客户端：下单、提交表单、查单、轮询等支付结果 |
-| `components/PayModal.tsx` | 购买弹窗 |
+| `src/components/PayModal.tsx` | 购买弹窗 |
 | `tests/pay.test.ts` | 24 条测试：签名往返、篡改必失败、金额定点比较、端点行为 |
 
 ### 3.2 接口一览

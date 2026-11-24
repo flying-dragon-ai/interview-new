@@ -23,8 +23,8 @@ EvidenceReport（报告页）
 | 前端配置 | `src/onchain/config.ts` | `VITE_CERT_ADDRESS`/`VITE_ENVIO_GRAPHQL_URL` 门控；未配置 UI 不渲染 |
 | 前端 ABI | `src/onchain/abi.ts` | 最小 ABI，与合约字段级一致性由测试看守 |
 | 报告哈希 | `src/onchain/reportHash.ts` | canonical JSON（键序无关）→ keccak256；任何人可复算验真 |
-| 铸证 UI | `components/CertificateSection.tsx` | 懒加载；读价→查重→余额检查→估算 gas→铸造→交易链接；Envio 证书列表 |
-| 报告页接线 | `components/EvidenceReport.tsx` | 守卫：`isCertConfigured() && wallet.configured && !wallet.isLoading` |
+| 铸证 UI | `src/components/CertificateSection.tsx` | 懒加载；读价→查重→余额检查→估算 gas→铸造→交易链接；Envio 证书列表 |
+| 报告页接线 | `src/components/EvidenceReport.tsx` | 守卫：`isCertConfigured() && wallet.configured && !wallet.isLoading` |
 | 测试 | `tests/onchain-certificate.test.ts` | 哈希规范化 + ABI↔合约静态看守 + 接线断言 |
 | E2E 脚本 | `scripts/e2e-onchain.sh` + `scripts/e2e-report-hash.mjs` | anvil 本地链全链路 22 断言（`pnpm test:e2e:onchain`） |
 

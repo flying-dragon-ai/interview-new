@@ -3,12 +3,12 @@
 本文说明群面模拟器如何在 StepFun Realtime 上做全双工、低延迟、可打断的多角色语音。
 实现对应：
 
-- `services/voiceBinding.ts`：角色 → 音色
-- `services/realtimeClient.ts`：单条连接（`ear` / `mouth` / `duplex`）
-- `services/voiceLanes.ts`：按音色去重的嘴会话池（唯一分路登记处）
-- `services/realtimeVoiceRouter.ts`：一场面试里的耳会话 + 分路池
+- `src/services/voiceBinding.ts`：角色 → 音色
+- `src/services/realtimeClient.ts`：单条连接（`ear` / `mouth` / `duplex`）
+- `src/services/voiceLanes.ts`：按音色去重的嘴会话池（唯一分路登记处）
+- `src/services/realtimeVoiceRouter.ts`：一场面试里的耳会话 + 分路池
 - `src/session/sessionController.ts`：阶段、发言权、打断、落库
-- `components/SetupForm.tsx`：两种模式与面试官人数
+- `src/components/SetupForm.tsx`：两种模式与面试官人数
 
 事件名字以 [stepfun-realtime-notes.md](./stepfun-realtime-notes.md) 和官方文档为准，只允许出现在 `realtimeClient.ts`。
 
@@ -45,7 +45,7 @@
 
 `step-tts-2` 的系统音色名单和 `stepaudio-3-realtime-preview` 实际接受的 `voice` 不是同一套。
 2026-10-22 真 key 握手里，`soft-spoken-gentleman`、`vibrant-youth`、`lively-girl`、`magnetic-voiced-male`、`zixinnansheng` 都会 400。
-`zhengpaiqingnian`、`shenchennanyin`、`zhixingjiejie`、`wenrounansheng`、`qingchunshaonv`、`jingdiannvsheng` 可以出声。白名单以 `services/voiceBinding.ts` 为准。
+`zhengpaiqingnian`、`shenchennanyin`、`zhixingjiejie`、`wenrounansheng`、`qingchunshaonv`、`jingdiannvsheng` 可以出声。白名单以 `src/services/voiceBinding.ts` 为准。
 
 ## 3. 方案比较
 
@@ -96,7 +96,7 @@ TTS 已经能按 `voice_id` 出声，复刻 ID 也能走 TTS。但它是「整�
 
 ## 4. 音色与复刻
 
-角色卡字段（`types.ts` 的 `RoleVoice`）：
+角色卡字段（`src/types.ts` 的 `RoleVoice`）：
 
 | 字段 | 谁用 | 换复刻音色时 |
 |---|---|---|
@@ -125,7 +125,7 @@ TTS 已经能按 `voice_id` 出声，复刻 ID 也能走 TTS。但它是「整�
 | `ganliannvsheng` | `elegantgentle-female` |
 | `zhixingjiejie` | 原样（已接受） |
 
-主持的 Realtime 音色是 `linjiajiejie`。若上游改了名单，只改 `services/voiceBinding.ts` 和主持卡。
+主持的 Realtime 音色是 `linjiajiejie`。若上游改了名单，只改 `src/services/voiceBinding.ts` 和主持卡。
 
 ## 5. 会话生命周期
 

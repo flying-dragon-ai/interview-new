@@ -123,9 +123,9 @@ input_audio_buffer.append ×46（4.6s 语音）+ 2s 尾静音
 | `api/_lib/thinkFilter.ts` | **新增**：内联推理块过滤（一次性 + 流式） |
 | `api/_lib/llm.ts` | 两条出口都过滤 `<think>` |
 | `api/_lib/stepfun.ts` | 新增 `realtimeTarget()`（延迟求值，支持 `STEPFUN_REALTIME_MODEL` / `_ENDPOINT`） |
-| `services/realtimeClient.ts` | VAD 阈值默认 1200；`vadThreshold` 可覆盖；关闭原因带进 `onError` |
-| `services/voiceLanes.ts` | 429 → 1.5s 后重开一次 |
-| `data/llmProviders.ts` | 新增 MiniMax（`api.minimax.chat/v1`，兜底 M2.5+） |
+| `src/services/realtimeClient.ts` | VAD 阈值默认 1200；`vadThreshold` 可覆盖；关闭原因带进 `onError` |
+| `src/services/voiceLanes.ts` | 429 → 1.5s 后重开一次 |
+| `src/data/llmProviders.ts` | 新增 MiniMax（`api.minimax.chat/v1`，兜底 M2.5+） |
 | `tests/think-filter.test.ts` | **新增** 10 条 |
 | `tests/realtime-diagnosis.test.ts` | +4 条（模型切换 / 429 重开 / VAD 阈值 / 关闭原因） |
 

@@ -1,7 +1,7 @@
 # StepFun Realtime 调研笔记（P0-1）
 
 > 来源：<https://platform.stepfun.com/docs/zh/api-reference/realtime/chat>（2026-01 实际抓取核对）。
-> 本文档是 `services/realtimeClient.ts` 的唯一事实来源；StepFun 专有事件名只允许出现在适配层与本文件。
+> 本文档是 `src/services/realtimeClient.ts` 的唯一事实来源；StepFun 专有事件名只允许出现在适配层与本文件。
 
 ## 1. 连接与鉴权
 
@@ -81,7 +81,7 @@ server_vad 模式下 `input_audio_buffer.append` 会自动触发大模型推理�
 3. AI 发言：导演 LLM 生成台词 → `RealtimeClient.speak(line)` 发送
    `conversation.item.create`（user 文本，附【台词播报】逐字指令）+ `response.create`；
 4. AI 音频消费：`response.audio.delta`（base64 pcm16，默认按 24kHz 解码，实测不符只改
-   `services/realtimePlayback.ts` 的 `REALTIME_OUTPUT_SAMPLE_RATE`）→ `RealtimePlayback` 排队播放；
+   `src/services/realtimePlayback.ts` 的 `REALTIME_OUTPUT_SAMPLE_RATE`）→ `RealtimePlayback` 排队播放；
    字幕：`response.audio_transcript.delta/.done`；`response.done` 收敛播放态；
 5. `session.update.instructions` 固定为「语音播报通道」人设（DEFAULT_BROADCAST_INSTRUCTIONS），
    不回话、只逐字播报台词；
@@ -123,8 +123,8 @@ server_vad 模式下 `input_audio_buffer.append` 会自动触发大模型推理�
 
 | 模块 | 职责 |
 |---|---|
-| `services/realtimeClient.ts` | 唯一允许出现 StepFun 事件名的地方。`channel=ear\|mouth\|duplex` |
-| `services/voiceBinding.ts` | `voice_id` / `realtime_voice_id` → `session.update.voice`。未知 ID 当复刻音色透传 |
-| `services/voiceLanes.ts` | 按音色去重的嘴会话池。每条分路一个 mouth 客户端，点名说话人后逐字播报 |
-| `services/realtimeVoiceRouter.ts` | 1 条耳 + VoiceLanePool。不解析事件名 |
+| `src/services/realtimeClient.ts` | 唯一允许出现 StepFun 事件名的地方。`channel=ear\|mouth\|duplex` |
+| `src/services/voiceBinding.ts` | `voice_id` / `realtime_voice_id` → `session.update.voice`。未知 ID 当复刻音色透传 |
+| `src/services/voiceLanes.ts` | 按音色去重的嘴会话池。每条分路一个 mouth 客户端，点名说话人后逐字播报 |
+| `src/services/realtimeVoiceRouter.ts` | 1 条耳 + VoiceLanePool。不解析事件名 |
 | `server/realtime-proxy.ts` | 每条浏览器 WS 单独持 key 连上游，纯透传 |

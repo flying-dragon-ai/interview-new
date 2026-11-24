@@ -1,7 +1,7 @@
 # 群面语音链路 UML（当前实现）
 
-> 依据代码：`services/realtimeClient.ts` · `services/realtimeVoiceRouter.ts` · `services/voiceLanes.ts` ·
-> `services/realtimePlayback.ts` · `services/voiceBinding.ts` · `services/voiceService.ts` ·
+> 依据代码：`src/services/realtimeClient.ts` · `src/services/realtimeVoiceRouter.ts` · `src/services/voiceLanes.ts` ·
+> `src/services/realtimePlayback.ts` · `src/services/voiceBinding.ts` · `src/services/voiceService.ts` ·
 > `src/session/sessionController.ts` · `src/session/voiceRoster.ts` · `server/realtime-proxy.ts` ·
 > `api/realtime-token.ts` · `api/tts.ts` · `api/asr.ts` · `api/_lib/stepfun.ts`
 >

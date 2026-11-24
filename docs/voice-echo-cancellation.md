@@ -20,7 +20,7 @@
 
 ## 2. 实现
 
-`services/echoSuppressor.ts` —— 纯判决器（无 DOM、无副作用、时钟可注入）：
+`src/services/echoSuppressor.ts` —— 纯判决器（无 DOM、无副作用、时钟可注入）：
 
 ```
 每帧上行前：
@@ -32,7 +32,7 @@
   floor ← floor × 0.85 + rms × 0.15      （仅在被判为回声时学习）
 ```
 
-接线在 `services/realtimeClient.ts` 的麦克风回调里：
+接线在 `src/services/realtimeClient.ts` 的麦克风回调里：
 
 ```ts
 const verdict = this.echo.process(base64ToInt16Array(pcm16Base64), this.playback.playing);

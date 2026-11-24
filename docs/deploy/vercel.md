@@ -4,7 +4,7 @@
 > 在现有 Vercel 栈上全部满足。唯一的致命问题是 `*.vercel.app` 这个域名后缀在国内被 DNS 污染。
 > 绑一个自有域名即恢复国内直连。
 
-本文替代此前 `DEPLOY_GITHUB_PAGES.md` / `DEPLOY_CN.md` / `deploy-aliyun.sh` 描述的方案，那三份
+本文替代早期静态托管方案（GitHub Pages 直挂 dist、阿里云 OSS 脚本等），那些方案
 都基于"把 dist 传到静态托管"的假设，而本项目有 12 个服务端函数、Postgres 和 SSE 流式响应，
 静态托管从架构上就不成立。
 
@@ -359,7 +359,7 @@ jobs:
 架构：`Caddy`（自动 HTTPS + 静态 dist/ + `/api/*` 反代） + `Node`（复刻 `server/local-api.ts` 的
 shim 逻辑，把 `api/*.ts` 直接挂到 `http.createServer`） + Postgres（同机 Docker 或云端）。
 
-改动量（**已全部实现**，见 `docs/DEPLOY_ECS.md`；下面是文件与其职责）：
+改动量（**已全部实现**，见 `ecs.md`；下面是文件与其职责）：
 
 1. `server/prod-api.ts` —— 把 `local-api.ts` 里 `ssrLoadModule` 换成动态 `import()`，
    加上静态路由表和 body 解析，约 80 行。Vercel handler 是 `(req, res)` 语义，`vres.status/json/send`
@@ -397,9 +397,7 @@ shim 逻辑，把 `api/*.ts` 直接挂到 `http.createServer`） + Postgres（�
 
 | 文件 | 状态 |
 |---|---|
-| `DEPLOY_VERCEL.md`（本文） | **现行**。公网部署唯一入口。 |
-| `.github/workflows/deploy.yml` | Pages 自动触发已停用，仅保留 `workflow_dispatch` 手动触发。 |
+| `docs/deploy/vercel.md`（本文） | **现行**。公网部署唯一入口。 |
+| `.github/workflows/deploy-pages.yml` | Pages 自动触发已停用，仅保留 `workflow_dispatch` 手动触发。 |
 | `.github/workflows/ci.yml` | 新增门禁流水线。 |
-| `DEPLOY_GITHUB_PAGES.md` / `GITHUB_PAGES_SETUP.md` | 已失效，静态托管不成立。 |
-| `DEPLOY_CN.md` | 已失效，基于"key 打包进前端"的旧架构，当前 `api/` 已把 key 全部收归服务端。 |
-| `deploy-aliyun.sh` | 已失效，同上；保留作历史记录，不要执行。 |
+| `docs/deploy/github-pages.md` | 合并后的 Pages 备用入口文档（纯 UI 预览，手动触发）。 |

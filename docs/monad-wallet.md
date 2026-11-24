@@ -11,9 +11,9 @@
 | 上下文 | `src/wallet/context.ts` | 应用统一 `useWalletIdentity()`，组件不碰 SDK |
 | Provider | `src/wallet/ParaWalletProvider.tsx` | 外层（轻量）；未配 key 时匿名降级、零 SDK 加载 |
 | Provider 内层 | `src/wallet/ParaWalletProviderInner.tsx` | ParaProvider + wagmi；`chains: [monadTestnet, monad]`（首位即默认链）；懒加载独立 chunk（~650KB gzip，仅在配置后拉取） |
-| UI | `components/WalletButton.tsx` | 连接/地址 chip/Monad Testnet 徽标/复制/断开 |
-| 入口 | `app-entry.tsx` | `<ParaWalletProvider><App/></ParaWalletProvider>` |
-| 透传 | `App.tsx` → `src/api.ts` → `api/session.ts` | `wallet_address` 随会话入库；非法格式 400 |
+| UI | `src/components/WalletButton.tsx` | 连接/地址 chip/Monad Testnet 徽标/复制/断开 |
+| 入口 | `src/main.tsx` | `<ParaWalletProvider><App/></ParaWalletProvider>` |
+| 透传 | `src/App.tsx` → `src/api.ts` → `api/session.ts` | `wallet_address` 随会话入库；非法格式 400 |
 | 服务端工具 | `api/_lib/wallet.ts` | 地址校验/归一化（与前端正则一致，有测试看守） |
 | 迁移 | `db/migration-v0.7.1-wallet.sql` | `sessions.wallet_address VARCHAR(42)` + 索引；幂等 |
 | 测试 | `tests/wallet-identity.test.ts` | 16 用例：推导/校验/三档 schema 回退/接线静态断言 |

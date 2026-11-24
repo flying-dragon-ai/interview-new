@@ -1,8 +1,8 @@
 # 角色 3D 资产（文生 3D）
 
 > 回答「有多少个角色用文生 3D 模型」：**13 个**。
-> 12 张候选人角色卡（`data/roleCards.ts`）+ 1 张主持面试官卡（`data/interviewerCards.ts`），
-> 每个角色在 `data/avatars.ts` 里有一个唯一 `AvatarPreset`，也各有一份文生 3D 模型。
+> 12 张候选人角色卡（`src/data/roleCards.ts`）+ 1 张主持面试官卡（`src/data/interviewerCards.ts`），
+> 每个角色在 `src/data/avatars.ts` 里有一个唯一 `AvatarPreset`，也各有一份文生 3D 模型。
 
 ## 1. 角色与模型的对应关系
 
@@ -29,7 +29,7 @@
 
 **每场上场几个模型**（模型都在，只是同时渲染的少）：
 - `lgd` 群面阵型：3 个 AI 候选人角色 + 1 位主持面试官 = 4 个模型在场
-  （角色分配规则见 `engine/roleSelector.ts` 的 `autoSelectRoles`）。
+  （角色分配规则见 `src/engine/roleSelector.ts` 的 `autoSelectRoles`）。
 - `panel` 结构化单面：2 或 3 位面试官 + 主持 = 3~4 个模型在场
   （`autoSelectPanel`）。
 - 13 份模型覆盖全部可能出场组合，形象与音色都不重复（`validateSelection` / `validatePanelSelection` 守这条）。
@@ -41,13 +41,13 @@
 > 产线），维护成本远大于收益。选择卡片不再显示模型缩略图，形象位回到姓名首字占位；
 > 卡片区本身（面试官 6 张、群面伙伴 3 张 + 「换一批」）保留。
 >
-> 已删除：`components/Avatar3dThumb.tsx`、`components/Avatar3dModal.tsx`、
-> `data/avatarModelMap.ts`、`public/avatars/3d/thumbs/`、`public/avatars/3d/thumb.html`、
+> 已删除：`src/components/Avatar3dThumb.tsx`、`src/components/Avatar3dModal.tsx`、
+> `src/data/avatarModelMap.ts`、`public/avatars/3d/thumbs/`、`public/avatars/3d/thumb.html`、
 > `scripts/gen-avatar-thumbs.mjs` 与对应 CSS。
 >
 > 保留：`public/avatars/3d/*.glb`（38MB）与检视台 `public/avatars/3d/viewer.html`、
 > 生成产线（`scripts/gen-avatar-models.mjs`、`scripts/optimize-avatar-glb.mjs`、
-> `data/avatar3dCharacters.ts`、`data/avatarModels.ts`）——它们不参与主应用打包，
+> `src/data/avatar3dCharacters.ts`、`src/data/avatarModels.ts`）——它们不参与主应用打包，
 > 需要重新上线卡片时直接用。回归护栏：`tests/avatar-3d-cards.test.ts`。
 
 ## 2. 资产规格
@@ -62,8 +62,8 @@
 | 三角面 | ~19.6k 顶点 / 角色 |
 | 风格 | 哑光黏土手办风（与现有 DiceBear SVG 形象同一调性，C7：不用真实名人肖像） |
 
-清单文件：`data/avatarModels.ts`（**生成物，别手改**），
-类型 `AvatarModelEntry` 在 `types.ts`。美术设定与提示词：`data/avatar3dCharacters.ts`（手写）。
+清单文件：`src/data/avatarModels.ts`（**生成物，别手改**），
+类型 `AvatarModelEntry` 在 `src/types.ts`。美术设定与提示词：`src/data/avatar3dCharacters.ts`（手写）。
 
 ## 3. 产线命令
 
@@ -95,7 +95,7 @@ node scripts/shoot-avatar-models.mjs --id host_01 --out docs/screenshots/avatar-
 13 个角色整批 = 13 credits；本次实际总消耗 **18.5 credits**（多出的 5.5 是重做：
 远见者/技术面试官两个角色各重做 1~3 次 + 一次提示词改版）。
 
-`data/avatarModels.ts` 里的 `credits` 字段是「该角色处理期间的钱包净变化」——
+`src/data/avatarModels.ts` 里的 `credits` 字段是「该角色处理期间的钱包净变化」——
 并行跑多个角色时钱包共享，这个值会串账（可能大于真实成本），以钱包前后差额为准。
 
 **断点续跑**：每个角色一份 `tripo-out/avatars/<id>/state.json`（generation id / rigging id / 落地路径 / 实际扣费）。
@@ -103,7 +103,7 @@ node scripts/shoot-avatar-models.mjs --id host_01 --out docs/screenshots/avatar-
 
 ## 4. 改美术设定
 
-只改 `data/avatar3dCharacters.ts`：
+只改 `src/data/avatar3dCharacters.ts`：
 
 - `STYLE_BASELINE`：13 个角色共用的风格段（改这里等于整组换风格）。
 - `PROMPT_CONSTRAINTS`：构图与内容约束（单角色、无文字、水印等）。
@@ -116,7 +116,7 @@ node scripts/shoot-avatar-models.mjs --id host_01 --out docs/screenshots/avatar-
 
 - **没有做运行时 3D 场景**。本仓库只产出资产。面试间里的 R3F 场景、VRM/GLB 加载、
   口型驱动、说话高亮属于 `tododocs/m7-immersive-3d-realtime-plan.md` 的 Phase 3，
-  本次不在范围内（仓库当前的 `components/AvatarStage.tsx` 仍是 DiceBear SVG）。
+  本次不在范围内（仓库当前的 `src/components/AvatarStage.tsx` 仍是 DiceBear SVG）。
 - **没有做表情 / 口型 morph**。Rodin 的 Human 骨架带 idle 动画 clip，不含 ARKit blendshape；
   口型驱动方案见 M7 计划 D3（Web Audio 频谱 → viseme）。
 - **没有做减面 / Draco**。当前 19.6k 顶点的角色模型单文件 ~2.3MB，直接可用；
