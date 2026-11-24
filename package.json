@@ -1,7 +1,31 @@
 {
-  "name": "群面模拟器",
+  "name": "interview-new",
   "private": true,
-  "version": "0.0.0",
+  "version": "0.9.0",
+  "description": "AI 群面模拟器：无领导小组讨论 / 结构化单面练习，全双工实时语音、本地摄像头分析、多维评估报告与链上证书。",
+  "license": "MIT",
+  "homepage": "https://groupinterview.online",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/llingqi77-tech/interview-new.git"
+  },
+  "bugs": {
+    "url": "https://github.com/llingqi77-tech/interview-new/issues"
+  },
+  "keywords": [
+    "ai",
+    "interview",
+    "lgd",
+    "group-discussion",
+    "realtime-voice",
+    "react",
+    "vite",
+    "vercel",
+    "monad"
+  ],
+  "engines": {
+    "node": ">=24"
+  },
   "type": "module",
   "packageManager": "pnpm@10.28.0",
   "scripts": {
@@ -19,7 +43,9 @@
     "verify": "npm run check:secrets && npm run typecheck && npm run test && npm run build && npm run check:bundle",
     "test:e2e": "node scripts/e2e-api.mjs",
     "test:e2e:onchain": "bash scripts/e2e-onchain.sh",
-    "key:health": "node scripts/key-health.mjs"
+    "key:health": "node scripts/key-health.mjs",
+    "test:prd": "node scripts/prd-conformance.mjs",
+    "test:acceptance": "node scripts/acceptance.mjs"
   },
   "dependencies": {
     "@earendil-works/pi-ai": "^1.2.0",

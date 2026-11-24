@@ -1,6 +1,6 @@
 name: CI
 
-# 门禁流水线：只校验，不发布。发布由 Vercel 的 Git 集成负责（见 DEPLOY_VERCEL.md）。
+# 门禁流水线：只校验，不发布。发布由 Vercel 的 Git 集成负责（见 docs/deploy/vercel.md）。
 # 若切换到"CI 通过才发布"的模式 B，改名为 deploy-vercel.yml 并替换为文档中的代码。
 
 on:
