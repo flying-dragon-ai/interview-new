@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { generateKeyPairSync, createSign } from 'node:crypto';
 import {
   amountEquals,
+  callGateway,
   alipayTimestamp,
   buildPagePayForm,
   buildSignContent,
@@ -378,5 +379,37 @@ test('/api/pay?action=unknown：404', async () => {
     assert.equal(res.body.error, 'UNKNOWN_ACTION');
   } finally {
     Object.assign(process.env, saved);
+  }
+});
+
+// ---------------------------------------------------------------- 网关调用超时
+
+test('callGateway：网关挂死时按 timeoutMs 快速失败（不烧满函数预算）', async () => {
+  const config: AlipayConfig = {
+    appId: '2021000000000000',
+    privateKeyPem: PRIVATE_PEM,
+    alipayPublicKeyPem: PUBLIC_PEM,
+    gateway: 'https://openapi.alipay.com/gateway.do',
+    notifyUrl: '',
+    returnUrl: '',
+    signType: 'RSA2',
+  };
+  const originalFetch = globalThis.fetch;
+  // 模拟永不响应的网关：只在 abort 信号触发时 reject（真实超时语义）
+  globalThis.fetch = ((_url: unknown, init?: RequestInit) =>
+    new Promise<never>((_resolve, reject) => {
+      init?.signal?.addEventListener('abort', () => reject(new Error('aborted: gateway hang')));
+    })) as unknown as typeof fetch;
+  try {
+    const t0 = Date.now();
+    await assert.rejects(
+      callGateway(config, 'alipay.trade.query', { out_trade_no: 'X1' }, 50),
+      /aborted|timeout/i,
+      '超时中断必须转化为异常'
+    );
+    const elapsed = Date.now() - t0;
+    assert.ok(elapsed < 5000, `应在 timeoutMs 附近快速失败，实际 ${elapsed}ms`);
+  } finally {
+    globalThis.fetch = originalFetch;
   }
 });

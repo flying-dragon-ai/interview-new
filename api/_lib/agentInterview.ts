@@ -2,7 +2,7 @@ import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { getPool, isDatabaseConfigured } from './db.ts';
 import { getClientIp } from './http.ts';
 import { checkRateLimit } from './ratelimit.ts';
-import { isAlipayConfigured, readAlipayConfig } from './alipay.ts';
+import { amountEquals, isAlipayConfigured, readAlipayConfig } from './alipay.ts';
 import {
   hashRequest,
   newAgentOutTradeNo,
@@ -237,7 +237,7 @@ export async function handleAgentInterview(request: VercelRequest, response: Ver
     }
 
     // 金额必须与注册单价一致
-    if (Number(verified.amount) !== Number(agentConfig.price)) {
+    if (!amountEquals(verified.amount, agentConfig.price)) {
       return response.status(402).json({
         error: 'AMOUNT_MISMATCH',
         message: `凭证金额 ${verified.amount} 与服务单价 ${agentConfig.price} 不一致`,

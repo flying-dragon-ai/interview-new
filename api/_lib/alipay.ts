@@ -295,7 +295,8 @@ function escapeHtml(value: string): string {
 export async function callGateway(
   config: AlipayConfig,
   method: string,
-  bizContent: Record<string, unknown>
+  bizContent: Record<string, unknown>,
+  timeoutMs = 15_000
 ): Promise<Record<string, unknown>> {
   const params: Record<string, string> = {
     app_id: config.appId,
@@ -313,8 +314,9 @@ export async function callGateway(
     method: 'POST',
     headers: { 'Content-Type': 'application/x-www-form-urlencoded;charset=utf-8' },
     body: new URLSearchParams(params).toString(),
+    // 网关挂死时快速失败：不设超时会烧满整个函数预算（serverless 10-60s）才报错
+    signal: AbortSignal.timeout(timeoutMs),
   });
-
   const text = await response.text();
   let payload: Record<string, unknown>;
   try {
