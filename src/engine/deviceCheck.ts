@@ -205,3 +205,38 @@ export async function probeRealtime(
     };
   }
 }
+
+/**
+ * 权限请求超时包装（替代组件内裸 Promise.race）。
+ *
+ * 修复点：超时 reject 之后，getUserMedia 的 promise 仍可能迟到 resolve 出一个
+ * 完整 MediaStream —— 无人持有引用、无人 stop，麦克风/摄像头指示灯会一直亮到关页。
+ * 这里在超时已发生时显式回收迟到的轨道；正常路径（未超时）语义与 race 完全一致。
+ */
+export function withPermissionTimeout<T>(p: Promise<T>, ms: number): Promise<T> {
+  let timedOut = false;
+  // 迟到结果回收：只在超时已判定后才执行（正常 resolve 时由外层消费）
+  void p
+    .then((value) => {
+      if (!timedOut) return;
+      const tracks = (value as { getTracks?: () => Array<{ stop(): void }> } | null | undefined)?.getTracks?.();
+      tracks?.forEach((t) => t.stop());
+    })
+    .catch(() => undefined);
+  return new Promise<T>((resolve, reject) => {
+    const timer = setTimeout(() => {
+      timedOut = true;
+      reject(new Error('timeout'));
+    }, ms);
+    void p.then(
+      (value) => {
+        clearTimeout(timer);
+        resolve(value);
+      },
+      (err) => {
+        clearTimeout(timer);
+        reject(err);
+      }
+    );
+  });
+}

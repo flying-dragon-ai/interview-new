@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import SetupForm, { type SetupParams } from './components/SetupForm';
 import DeviceCheck, { type DeviceCheckResult } from './components/DeviceCheck';
 import RoomStage from './components/RoomStage';
@@ -42,6 +42,8 @@ const App: React.FC = () => {
   const [report, setReport] = useState<InterviewReport | null>(null);
   const [finishedMessages, setFinishedMessages] = useState<Message[]>([]);
   const [finishedEvents, setFinishedEvents] = useState<GameEvent[]>([]);
+  // 修复：报告重试路径需要把首场拿到的视觉行一并传回（否则视觉维度静默 not_enabled）
+  const [finishedVisualRows, setFinishedVisualRows] = useState<VisualFeatureRow[]>([]);
   const [sessionStartAt, setSessionStartAt] = useState(0);
   const [isLoadingFeedback, setIsLoadingFeedback] = useState(false);
   const [feedbackError, setFeedbackError] = useState(false);
@@ -70,8 +72,12 @@ const App: React.FC = () => {
   };
 
   // ---- 设备检测完成 → 创建会话 → 进入房间 ----
+  // 修复：createSession 最长 8s，期间按钮未禁用 —— 双击会重复建会话并互相覆盖
+  const enteringRoomRef = useRef(false);
   const enterRoom = async (result: DeviceCheckResult) => {
-    setConsent(result.consentSaveTranscript);
+    if (enteringRoomRef.current) return;
+    enteringRoomRef.current = true;
+    try {
     setCameraEnabled(result.cameraEnabled);
     setFacingMode(result.facingMode);
     setInputMode(result.inputMode ?? 'realtime');
@@ -96,6 +102,9 @@ const App: React.FC = () => {
       setDbAvailable(false);
     }
     setState((prev) => ({ ...prev, status: 'DISCUSSING' }));
+    } finally {
+      enteringRoomRef.current = false;
+    }
   };
 
   // ---- 面试结束 → 面后分析 → 报告 ----
@@ -108,6 +117,7 @@ const App: React.FC = () => {
     setState((prev) => ({ ...prev, status: 'FINISHED' }));
     setFinishedMessages(history);
     setFinishedEvents(events);
+    setFinishedVisualRows(visualRows);
     setSessionStartAt(startedAt);
     setIsLoadingFeedback(true);
     setFeedbackError(false);
@@ -159,6 +169,7 @@ const App: React.FC = () => {
     setReport(null);
     setFinishedMessages([]);
     setFinishedEvents([]);
+    setFinishedVisualRows([]);
     setFeedbackError(false);
   };
 
@@ -255,7 +266,7 @@ const App: React.FC = () => {
               <ReportView
                 report={report}
                 error={feedbackError ? '报告生成失败，请重试' : null}
-                onRetry={() => void finishSimulation(finishedMessages, finishedEvents, sessionStartAt)}
+                onRetry={() => void finishSimulation(finishedMessages, finishedEvents, sessionStartAt, finishedVisualRows)}
                 messages={finishedMessages}
                 onRestart={restart}
                 onDelete={() => {

@@ -152,6 +152,16 @@ const InterviewRoom: React.FC<InterviewRoomProps> = (props) => {
   const activeId =
     speakingId ?? roles.find((r) => r.name === speakingRight.speakerName)?.id ?? null;
 
+  const transcriptRef = React.useRef<HTMLDivElement | null>(null);
+  // 修复：新发言沉到折叠线下不可见。贴近底部（<120px）时自动跟到底部；
+  // 用户手动上滚回看历史时不抢滚动条。
+  React.useEffect(() => {
+    const el = transcriptRef.current;
+    if (!el) return;
+    const nearBottom = el.scrollHeight - el.scrollTop - el.clientHeight < 120;
+    if (nearBottom) el.scrollTop = el.scrollHeight;
+  }, [messages.length, thinking, streaming, partialText]);
+
   const submit = () => {
     const text = draft.trim();
     if (!text) return;
@@ -262,7 +272,7 @@ const InterviewRoom: React.FC<InterviewRoomProps> = (props) => {
         )}
         {/* 字幕区 */}
         <div className="conversation-column flex-1 min-w-0 flex flex-col gap-2" inert={format === 'lgd' && phase.id === 'READING'}>
-          <div className="room-transcript flex-1 min-h-0 overflow-y-auto space-y-3 pr-1">
+          <div ref={transcriptRef} className="room-transcript flex-1 min-h-0 overflow-y-auto space-y-3 pr-1">
             {messages.map((m) => (
               <Bubble key={m.id} msg={m} streaming={streaming} />
             ))}
@@ -291,7 +301,9 @@ const InterviewRoom: React.FC<InterviewRoomProps> = (props) => {
                 value={draft}
                 onChange={(e) => setDraft(e.target.value)}
                 onKeyDown={(e) => {
-                  if (e.key === 'Enter') submit();
+                  // 修复：中文输入法组词确认会派发 key==='Enter' 且 isComposing===true 的
+                  // keydown —— 不加守卫会把组词中的半截文本直接发进讨论。
+                  if (e.key === 'Enter' && !e.nativeEvent.isComposing) submit();
                 }}
                 placeholder={INPUT_MODE_HINTS[inputMode]}
                 className="glass-input flex-1 px-3 py-2 text-sm"

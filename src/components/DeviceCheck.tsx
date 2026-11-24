@@ -6,6 +6,7 @@ import {
   probeNetwork,
   probeRealtime,
   resolveDegradation,
+  withPermissionTimeout,
   type DeviceState,
 } from '../engine/deviceCheck';
 import { CONSENT_SUMMARY } from '../engine/privacy';
@@ -138,15 +139,23 @@ const DeviceCheck: React.FC<DeviceCheckProps> = ({ onReady, onBack, format = 'lg
     };
   }, []);
 
-  /** 权限请求超时：浏览器把权限弹窗挂着不返回时，不能让用户卡在「检测中」 */
-  const withTimeout = <T,>(p: Promise<T>, ms: number): Promise<T> =>
-    Promise.race([
-      p,
-      new Promise<T>((_, reject) => {
-        const t = setTimeout(() => reject(new Error('timeout')), ms);
-        void p.finally(() => clearTimeout(t));
-      }),
-    ]);
+  /**
+   * 权限请求超时：浏览器把权限弹窗挂着不返回时，不能让用户卡在「检测中」。
+   * 超时后迟到的 MediaStream 由 withPermissionTimeout 显式回收（修复：麦克风/摄像头常亮泄漏）。
+   */
+  const withTimeout = <T,>(p: Promise<T>, ms: number): Promise<T> => withPermissionTimeout(p, ms);
+
+  // 修复：getUserMedia 成功时 cameraStatus 还是 'checking'，<video> 只在 passed 时才挂载，
+  // videoRef.current === null 导致 srcObject 从未绑定 → 预览永久黑屏（switchCamera 路径
+  // 因 video 已挂载而正常，掩盖了首测黑屏）。状态翻到 passed 后在这里补绑流。
+  useEffect(() => {
+    if (cameraStatus !== 'passed') return;
+    const video = videoRef.current;
+    const stream = cameraStreamRef.current;
+    if (!video || !stream || video.srcObject === stream) return;
+    video.srcObject = stream;
+    void video.play().catch(() => undefined);
+  }, [cameraStatus]);
 
   const startMicCheck = async () => {
     setMicStatus('checking');

@@ -43,6 +43,13 @@ const RoomStage: React.FC<RoomStageProps> = ({
   onExit,
 }) => {
   const [textInputOpen, setTextInputOpen] = useState(inputMode === 'text');
+  // 修复：倒计时是墙钟派生值，但没有驱动重渲的时钟 → 审题 3 分钟内 store 不更新
+  // （tick 只在阶段切换/事件时 store.set），进度环与剩余时间冻结在最后一帧渲染值。
+  const [now, setNow] = useState(Date.now());
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, []);
   const [topicOpen, setTopicOpen] = useState(false);
   const [listening, setListening] = useState(false);
   const [partial, setPartial] = useState('');
@@ -118,7 +125,7 @@ const RoomStage: React.FC<RoomStageProps> = ({
   const view = buildRoomView({
     format,
     phaseState: snapshot.phase,
-    now: Date.now(),
+    now,
     topic: state.topic,
     keyPoints,
     messages: snapshot.messages,
