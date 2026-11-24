@@ -64,7 +64,28 @@ fail>0 时脚本以非零退出并列出失败的测试名。
    bug 行为本身（在 log 中记录证据），否则视为削弱。
 
 ## What's Been Tried
+## What's Been Tried
 
-（随实验更新。每轮记：模块 → 定位的 bug（root cause）→ 修复 → 测试数变化。）
+（每轮记：模块 → 定位的 bug（root cause）→ 修复 → 测试数变化。）
 
 - Baseline: 393 pass / 0 fail / ~7.8s, typecheck clean, build ~64s。
+- Exp1 (394): voiceService webspeech 兜底 TTS 链 — speechSynthesis.cancel() 触发当前
+  utterance 的 onend，旧链 speakNext 继续读被打断台词的下一句（TC-04 在降级模式失效）。
+  修复：speechChain 代数守卫。回归：MockSynth.cancel 复刻真实浏览器行为。
+- Exp2 (395): turnTaking.recentSpeaks 无限增长（30min+ 会话内存泄漏 + 全量扫描）；
+  60s 窗口就地剪枝。附带：sessionController.silenceMs 沉默下限对齐 barge-in 口径。
+- Exp3 (396): alipay.callGateway 无超时（挂死网关烧满函数预算）→ AbortSignal.timeout(15s)
+  + 参数化；回归：只在 abort 信号上 reject 的 mock fetch。附带：agentInterview 金额比较
+  Number()→amountEquals（对齐「禁止浮点比较」仓库铁律）。
+- Exp4 (405): 前端 7 项确认 bug（子代理报告逐行验证后修复）：
+  ① DeviceCheck 摄像头首测黑屏（video 仅 passed 挂载，srcObject 永不绑定）
+  ② withTimeout 超时后迟到 MediaStream 无人回收（麦克风/摄像头常亮）→ engine
+    withPermissionTimeout 显式停轨
+  ③ RoomStage 倒计时冻结（墙钟派生值无重渲时钟）→ 1s ticker
+  ④ 转写区无自动滚动 ⑤ IME 组词回车误发 ⑥ 进房双击重复建会话 ⑦ 报告重试丢视觉行。
+  回归：tests/frontend-bugfix.test.ts（3 行为级 + 6 接线级，ui-wiring 惯例）。
+- Exp5 (405, perf): requestReply 每 chunk store.set 全房间重渲（streamingText 无 UI 消费）
+  → 120ms 合流；Bubble React.memo；DeviceCheck 音量条 RAF 60→10fps；
+  visionClient start/stop 竞态守卫（泄漏 interval + document listener）。
+- 误报排除：sessionController 双重 commitAiUtterance 疑虑（playAiLine 各层均不抛，不可达）；
+  payStore orders limit（SQL 层已钳 1-200）；reportEngine 等（见各轮 ASI）。
