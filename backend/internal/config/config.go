@@ -1,0 +1,311 @@
+// Package config 是配置快照热路径：启动时把环境变量 + .runtime-config.json
+// 合并成不可变快照，atomic.Pointer 发布；所有 handler 读快照，零磁盘穿透。
+// 设置页保存 → 写盘（0600，原子 rename）→ 重建快照 → 原子替换。
+package config
+
+import (
+	"encoding/json"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync"
+	"sync/atomic"
+)
+
+// Field 是设置页的一个配置项。
+type Field struct {
+	Key         string `json:"key"`
+	Label       string `json:"label"`
+	Hint        string `json:"hint,omitempty"`
+	Secret      bool   `json:"secret,omitempty"`
+	Placeholder string `json:"placeholder,omitempty"`
+}
+
+// Group 是设置页分组。
+type Group struct {
+	ID          string  `json:"id"`
+	Title       string  `json:"title"`
+	Description string  `json:"description"`
+	Fields      []Field `json:"fields"`
+}
+
+// Groups 与 api/_lib/runtimeConfig.ts CONFIG_GROUPS 对齐
+// （数据库分组从 PostgreSQL 连接串换成本地 SQLite 文件路径）。
+var Groups = []Group{
+	{
+		ID:    "llm",
+		Title: "LLM 文本",
+		Description: "选厂商 → 填 Base URL 与 Key → 导入模型。key 只存服务端，前端 bundle 永不持有；" +
+			"temperature / max_tokens / reasoning 属于调参，只在环境变量里设。",
+		Fields: []Field{
+			{Key: "LLM_PROVIDER", Label: "厂商", Hint: "选厂商自动填 Base URL；换厂商后重新导入模型"},
+			{Key: "DEEPSEEK_API_KEY", Label: "API Key", Secret: true, Hint: "厂商控制台签发的 key，只存服务端"},
+			{Key: "DEEPSEEK_BASE_URL", Label: "Base URL", Placeholder: "https://api.moonshot.cn/v1", Hint: "OpenAI 兼容端点，填到 /v1 这一层"},
+			{Key: "DEEPSEEK_MODEL", Label: "模型", Placeholder: "点「导入模型」拉取真实列表"},
+		},
+	},
+	{
+		ID:          "voice",
+		Title:       "语音（StepFun）",
+		Description: "TTS / ASR 凭证签发。未配置时前端自动降级 Web Speech / 纯文字。",
+		Fields:      []Field{{Key: "STEPFUN_API_KEY", Label: "API Key", Secret: true}},
+	},
+	{
+		ID:          "db",
+		Title:       "数据库（SQLite）",
+		Description: "本地 SQLite 文件（WAL）。路径与读池大小改动后需重启服务生效；Litestream 负责异地容灾。",
+		Fields: []Field{
+			{Key: "INTERVIEW_DB_PATH", Label: "数据库文件路径", Placeholder: "./data/interview.db"},
+			{Key: "READ_POOL_SIZE", Label: "读连接数（4-6）", Placeholder: "6"},
+		},
+	},
+	{
+		ID:          "alipay",
+		Title:       "支付宝",
+		Description: "AI 网页应用收款。APP_ID / 应用私钥 / 支付宝公钥三项齐全才算配置完成。",
+		Fields: []Field{
+			{Key: "ALIPAY_APP_ID", Label: "APP_ID"},
+			{Key: "ALIPAY_PRIVATE_KEY", Label: "应用私钥", Secret: true, Hint: "完整 PEM 或纯 base64 单行都行"},
+			{Key: "ALIPAY_PUBLIC_KEY", Label: "支付宝公钥", Secret: true},
+			{Key: "ALIPAY_GATEWAY", Label: "网关", Placeholder: "https://openapi.alipay.com/gateway.do"},
+			{Key: "ALIPAY_NOTIFY_URL", Label: "异步通知地址", Placeholder: "https://your.domain/api/pay?action=notify"},
+			{Key: "ALIPAY_RETURN_URL", Label: "同步回跳地址", Placeholder: "https://your.domain/api/pay?action=return"},
+			{Key: "ALIPAY_KEY_TYPE", Label: "密钥格式", Placeholder: "PKCS1 | PKCS8"},
+			{Key: "ALIPAY_SIGN_TYPE", Label: "签名算法", Placeholder: "RSA2 | RSA"},
+			{Key: "ALIPAY_SELLER_ID", Label: "卖家 ID"},
+			{Key: "ALIPAY_SELLER_EMAIL", Label: "卖家邮箱"},
+			{Key: "ALIPAY_ADMIN_TOKEN", Label: "管理令牌", Secret: true, Hint: "退款 / 关单接口的 x-admin-token"},
+		},
+	},
+	{
+		ID:          "security",
+		Title:       "安全",
+		Description: "设置页写保护。留空时只允许本机 / 内网地址写入。",
+		Fields: []Field{
+			{Key: "SETTINGS_ADMIN_TOKEN", Label: "设置页令牌", Secret: true, Hint: "设置后，保存配置必须带这个令牌（页面会提示输入）"},
+		},
+	},
+}
+
+// Keys 是允许落盘到 .runtime-config.json 的白名单。
+var Keys = func() []string {
+	var out []string
+	for _, g := range Groups {
+		for _, f := range g.Fields {
+			out = append(out, f.Key)
+		}
+	}
+	return out
+}()
+
+var keySet = func() map[string]bool {
+	m := make(map[string]bool, len(Keys))
+	for _, k := range Keys {
+		m[k] = true
+	}
+	return m
+}()
+
+// Snapshot 是不可变配置快照。
+type Snapshot struct {
+	values map[string]string
+}
+
+// Get 读取配置值（runtime 覆盖 > 基线环境 > 空串）。
+func (s *Snapshot) Get(key string) string { return s.values[key] }
+
+// Getenv 适配 func(string) string 注入点。
+func (s *Snapshot) Getenv(key string) string { return s.values[key] }
+
+// Store 管理快照的原子发布与持久化。
+type Store struct {
+	ptr      atomic.Pointer[Snapshot]
+	baseEnv  map[string]string
+	filePath string
+	fileMu   sync.Mutex
+}
+
+// NewStore 拍基线环境快照，叠加 runtime 配置文件。
+func NewStore(configFile string) *Store {
+	base := make(map[string]string)
+	for _, kv := range os.Environ() {
+		if i := strings.IndexByte(kv, '='); i > 0 {
+			base[kv[:i]] = kv[i+1:]
+		}
+	}
+	if configFile == "" {
+		configFile = strings.TrimSpace(base["RUNTIME_CONFIG_FILE"])
+	}
+	if configFile == "" {
+		cwd, _ := os.Getwd()
+		configFile = filepath.Join(cwd, ".runtime-config.json")
+	}
+	st := &Store{baseEnv: base, filePath: configFile}
+	st.ptr.Store(st.build(st.readFile()))
+	return st
+}
+
+// Load 返回当前快照（热路径读，atomic）。
+func (s *Store) Load() *Snapshot { return s.ptr.Load() }
+
+// FilePath 返回配置文件路径。
+func (s *Store) FilePath() string { return s.filePath }
+
+func (s *Store) readFile() map[string]string {
+	out := make(map[string]string)
+	raw, err := os.ReadFile(s.filePath)
+	if err != nil || len(strings.TrimSpace(string(raw))) == 0 {
+		return out
+	}
+	var parsed map[string]any
+	if err := json.Unmarshal(raw, &parsed); err != nil {
+		return out
+	}
+	for k, v := range parsed {
+		if !keySet[k] {
+			continue
+		}
+		if str, ok := v.(string); ok {
+			out[k] = str
+		}
+	}
+	return out
+}
+
+func (s *Store) build(runtime map[string]string) *Snapshot {
+	values := make(map[string]string, len(s.baseEnv)+len(runtime))
+	for k, v := range s.baseEnv {
+		values[k] = v
+	}
+	for k, v := range runtime {
+		if v == "" {
+			// 空串 = 清除页面配置，回落基线环境（基线没有则删除）。
+			if base, ok := s.baseEnv[k]; ok {
+				values[k] = base
+			} else {
+				delete(values, k)
+			}
+			continue
+		}
+		values[k] = v
+	}
+	return &Snapshot{values: values}
+}
+
+// EntryStatus 是设置页单项状态。
+type EntryStatus struct {
+	Key        string  `json:"key"`
+	Configured bool    `json:"configured"`
+	Source     string  `json:"source"` // runtime | env | none
+	Preview    *string `json:"preview"`
+}
+
+// MaskValue 密钥掩码。
+func MaskValue(value string) string {
+	trimmed := strings.TrimSpace(value)
+	if trimmed == "" {
+		return ""
+	}
+	if len(trimmed) <= 10 {
+		return "••••••"
+	}
+	return trimmed[:4] + "••••••" + trimmed[len(trimmed)-4:]
+}
+
+// Entries 返回全部配置项状态；reveal=false 时不回显任何片段。
+func (s *Store) Entries(reveal bool) map[string]EntryStatus {
+	runtime := s.readFile()
+	snap := s.Load()
+	out := make(map[string]EntryStatus)
+	for _, g := range Groups {
+		for _, f := range g.Fields {
+			rv, hasRuntime := runtime[f.Key]
+			hasRuntime = hasRuntime && rv != ""
+			effective := rv
+			if !hasRuntime {
+				effective = snap.Get(f.Key)
+			}
+			configured := strings.TrimSpace(effective) != ""
+			source := "none"
+			if hasRuntime {
+				source = "runtime"
+			} else if configured {
+				source = "env"
+			}
+			entry := EntryStatus{Key: f.Key, Configured: configured, Source: source}
+			if reveal && configured {
+				preview := effective
+				if f.Secret {
+					preview = MaskValue(effective)
+				}
+				entry.Preview = &preview
+			}
+			out[f.Key] = entry
+		}
+	}
+	return out
+}
+
+// SaveResult 与 TS SaveResult 对齐。
+type SaveResult struct {
+	Changed []string `json:"changed"`
+}
+
+// Save 合并写入白名单 key；写盘成功后才原子替换快照。
+func (s *Store) Save(patch map[string]string) (SaveResult, error) {
+	s.fileMu.Lock()
+	defer s.fileMu.Unlock()
+
+	clean := make(map[string]string)
+	for k, v := range patch {
+		if keySet[k] {
+			clean[k] = strings.TrimSpace(v)
+		}
+	}
+	if len(clean) == 0 {
+		return SaveResult{Changed: []string{}}, nil
+	}
+	current := s.readFile()
+	next := make(map[string]string, len(current))
+	for k, v := range current {
+		next[k] = v
+	}
+	var changed []string
+	for k, v := range clean {
+		before := current[k]
+		if before == v {
+			continue
+		}
+		changed = append(changed, k)
+		if v == "" {
+			delete(next, k)
+		} else {
+			next[k] = v
+		}
+	}
+	if len(changed) == 0 {
+		return SaveResult{Changed: []string{}}, nil
+	}
+
+	raw, err := json.MarshalIndent(next, "", "  ")
+	if err != nil {
+		return SaveResult{}, err
+	}
+	raw = append(raw, '\n')
+	if err := os.MkdirAll(filepath.Dir(s.filePath), 0o755); err != nil {
+		return SaveResult{}, err
+	}
+	tmp := fmt.Sprintf("%s.%d.tmp", s.filePath, os.Getpid())
+	if err := os.WriteFile(tmp, raw, 0o600); err != nil {
+		return SaveResult{}, err
+	}
+	if err := os.Rename(tmp, s.filePath); err != nil {
+		_ = os.Remove(tmp)
+		return SaveResult{}, err
+	}
+	_ = os.Chmod(s.filePath, 0o600)
+
+	s.ptr.Store(s.build(next))
+	return SaveResult{Changed: changed}, nil
+}

@@ -1,0 +1,19 @@
+# Litestream 容灾副本：每 10 秒增量同步 SQLite WAL 到 Cloudflare R2。
+# 应用侧 wal_autocheckpoint=0，checkpoint 控制权完全在 Litestream。
+[Unit]
+Description=Litestream SQLite replication to Cloudflare R2
+After=network-online.target interview.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=interview
+Group=interview
+ExecStart=/usr/local/bin/litestream replicate -config /opt/interview/litestream.yml
+EnvironmentFile=-/opt/interview/litestream.env
+Restart=on-failure
+RestartSec=5
+TimeoutStopSec=30
+
+[Install]
+WantedBy=multi-user.target

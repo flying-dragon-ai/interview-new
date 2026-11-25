@@ -1,0 +1,6 @@
+/interview-server
+/data/
+.runtime-config.json
+*.tmp
+/internal/webui/dist/*
+!/internal/webui/dist/index.html
