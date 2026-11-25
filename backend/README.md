@@ -1,22 +1,24 @@
 # interview-new Go 后端（go-sqlite-backend 分支）
 
-原生 Go + 静态编译 SQLite 的单二进制后端，从 0 重构原 `api/*.ts`（Vercel/ECS Node）全部 API。
+原生 Go 单二进制后端，从 0 重构原 `api/*.ts`（Vercel/ECS Node）全部 API。
 前端 `src/` 零改动：路径、方法、状态码、JSON/SSE 契约逐条对齐。
+
+> 分支名沿用 `go-sqlite-backend`（历史），数据层已按部署目标改为 **PostgreSQL**：
+> 目标机是自有 ECS，库是现成的 PG。SQLite 版本留在 git 历史里（commit `6710c45`）。
 
 ## 架构硬约束（实现位置）
 
 | 约束 | 实现 |
 |---|---|
-| 零外部中间件 / 零 ORM / 无 Docker·PG·Redis | 仅 stdlib + mattn/go-sqlite3 + gorilla/websocket；SQL 手写 |
-| embed.FS 单二进制 | `internal/webui`（前端 dist）+ `internal/db/migrations`（SQL 迁移） |
-| ReadDB / WriteDB 显式拆分 | `internal/db/db.go`：两个 `sql.DB` + 连接级 PRAGMA connector |
-| WAL / NORMAL / mmap 128MiB / cache -32000 | 同上，`pragmaConnector` 每条物理连接建立时执行 |
-| ReadDB `mode=ro&_query_only=on`，4-6 连接 | DSN 字面量 + `PRAGMA query_only=ON` 双保险；池大小钳制 [4,6] |
-| WriteDB `SetMaxOpenConns(1)` + `_txlock=immediate` + `sync.Mutex` | `db.DB.WriteMu` 串行化一切写入 |
-| 热路径内存化 | `internal/config`（atomic.Pointer 配置快照）、`internal/hot`（限流分片锁 + 钱包额度 atomic/账号锁）、`internal/realtime`（活跃连接 atomic）、LLM 路由按快照热读 |
+| 零外部中间件 / 零 ORM | 仅 stdlib + pgx/v5 + gorilla/websocket；SQL 手写 |
+| 单二进制 | `internal/webui`（前端 dist）+ `internal/db/migrations`（SQL 迁移）全部 embed |
+| ReadDB / WriteDB 显式拆分 | `internal/db/db.go`：两个 `sql.DB`，pgx stdlib 驱动 |
+| ReadDB 只读 | DSN `default_transaction_read_only=on` + 连接建立后 `SET SESSION CHARACTERISTICS AS TRANSACTION READ ONLY` 双保险；池大小钳制 [4,6] |
+| WriteDB 单连接 + 串行化 | `SetMaxOpenConns(1)` + `db.WriteMu`（sync.Mutex）串行化一切写入 |
+| 会话级参数 | `statement_timeout=30s`、`idle_in_transaction_session_timeout=60s`、`application_name=interview-read/write` |
+| 热路径内存化 | `internal/config`（atomic.Pointer 配置快照）、`internal/hot`（限流 16 分片细粒度锁 + 钱包额度 atomic/账号锁）、`internal/realtime`（活跃连接 atomic） |
 | 异步组提交 | `internal/writer`：8192 缓冲 channel，单写协程，15ms / 64 条合并单事务；Shutdown Drain 排空 |
-| `wal_autocheckpoint=0` | WriteDB 连接 PRAGMA；checkpoint 控制权交给 Litestream |
-| Litestream 10s → R2 + 一键 restore | `deploy/litestream.yml`、`deploy/restore.sh`、`deploy/systemd/litestream.service` |
+| 容灾 | `deploy/backup.sh`（pg_dump 自定义格式 + 14 份轮转）、`deploy/restore.sh`（pg_restore --clean） |
 | systemd 部署 | `deploy/systemd/interview.service` + `deploy/install.sh` |
 
 ## API 对照（原 TS → Go handler）
@@ -38,40 +40,48 @@
 新增：`/api/pay?action=balance`（钱包练习额度热路径读；支付发货钩子按 SKU 入账，
 `practice_5/20/50` → +5/20/50，幂等由 markPaid 条件更新保证）。
 
-## 数据层语义变化（相对 PG 时代）
+## 数据层
 
-- 全新 SQLite schema（`internal/db/migrations/0001_init.sql`），合并 v0.7→v0.9.1；
+- 全新 PG schema（`internal/db/migrations/0001_init.sql`），合并 v0.7→v0.9.1；
   **不再保留 legacy 表与 schema 漂移自适应**（新库单路径）。
-- JSONB→TEXT（API 层解析回对象）、BOOLEAN→0/1（API 层转回 bool）、
-  NUMERIC→定点 TEXT（Go 整数分运算，禁止浮点比较）、TIMESTAMP→RFC3339 毫秒 TEXT。
+- JSONB / BOOLEAN / NUMERIC(12,2) / TIMESTAMPTZ 用原生类型；金额在 Go 层按定点字符串
+  读写、整数分运算，禁止浮点比较。
+- 行以 `map[string]any` 返回，TIMESTAMPTZ 转 RFC3339 毫秒串、JSONB 解析回对象，
+  JSON 形状与 PG 时代的 `SELECT *` 完全一致。
 - 所有写入经组提交器（单写协程批量事务）；需要持久化确认的路径（支付状态迁移、
   创建会话返回行）用 `Submit` 等待批次提交 ack，语义与原同步写一致。
-- `DATABASE_URL` 配置项退役，替换为 `INTERVIEW_DB_PATH` / `READ_POOL_SIZE`
-  （改动需重启；设置页分组已同步更新）。
+- 迁移在启动时自动执行（`schema_migrations` 记账，幂等）。
 
 ## 构建与测试
 
 ```bash
-# WSL/Linux（Go 1.26 + musl-tools）：
-bash backend/build.sh              # pnpm build + embed + musl 静态链接
+# WSL/Linux（Go 1.26；pgx 纯 Go，无需 CGO/musl）：
+bash backend/build.sh              # pnpm build + embed + 静态链接
 SKIP_WEB=1 bash backend/build.sh   # 只构建后端
-bash backend/dev-go.sh test ./...  # 全部 Go 测试
+bash backend/dev-go.sh test ./...  # 全部 Go 测试（需要 PG，见下）
 bash backend/dev-go.sh test -race ./internal/writer/... ./internal/hot/...
 ```
 
+测试用真实 PostgreSQL：每个测试建独立 schema（`search_path` 隔离，结束 DROP CASCADE）。
+连接串取 `TEST_DATABASE_URL`，缺省 `postgres://interview:interview@127.0.0.1:5432/interview_test?sslmode=disable`；
+连不上时相关测试自动 skip。
+
 产物 `backend/interview-server`：静态链接，`ldd` 报 not a dynamic executable。
 
-## 部署
+## 部署（ECS）
 
 ```bash
 sudo bash backend/deploy/install.sh backend/interview-server
-# 填 /opt/interview/app.env（LLM/StepFun/支付宝密钥）
-# 填 /opt/interview/litestream.yml 的 R2 endpoint + litestream.env 凭据
-sudo systemctl enable --now litestream.service
-# 灾难恢复：
-sudo bash /opt/interview/restore.sh
+# 填 /opt/interview/app.env：DATABASE_URL 必填，LISTEN_ADDR / READ_POOL_SIZE 可选
+sudo systemctl restart interview.service
+
+# 备份（建议加 cron）
+sudo bash /opt/interview/backup.sh /var/backups/interview
+# 灾难恢复
+sudo bash /opt/interview/restore.sh /var/backups/interview/interview-20260101-030000.dump.gz
 ```
 
-环境变量与原仓库一致（DEEPSEEK_* / STEPFUN_* / ALIPAY_* / SETTINGS_ADMIN_TOKEN），
-另加 LISTEN_ADDR（默认 :3000）、INTERVIEW_DB_PATH、READ_POOL_SIZE。
-设置页 `.runtime-config.json` 覆盖层行为不变（0600、原子 rename、空串回落 env）。
+环境变量与原仓库一致（DEEPSEEK_* / STEPFUN_* / ALIPAY_* / SETTINGS_ADMIN_TOKEN / DATABASE_URL），
+另加 LISTEN_ADDR（默认 :3000）、READ_POOL_SIZE（4-6）。
+设置页 `.runtime-config.json` 覆盖层行为不变（0600、原子 rename、空串回落 env）；
+数据库连接串改动需重启（连接池在启动时建立）。

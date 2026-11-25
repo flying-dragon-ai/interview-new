@@ -1,7 +1,7 @@
 # interview-new Go 后端 · systemd 单元
 # 安装：backend/deploy/install.sh（或手工 cp 到 /etc/systemd/system/）
 [Unit]
-Description=interview-new Go backend (single binary, embedded SQLite + frontend)
+Description=interview-new Go backend (single binary, PostgreSQL)
 After=network-online.target
 Wants=network-online.target
 
@@ -14,7 +14,7 @@ ExecStart=/opt/interview/interview-server
 EnvironmentFile=-/opt/interview/app.env
 Restart=on-failure
 RestartSec=3
-# 优雅停机：main 里 SIGTERM → HTTP Shutdown → 组提交 Drain → 关库
+# 优雅停机：main 里 SIGTERM → HTTP Shutdown → 组提交 Drain → 关连接池
 KillSignal=SIGTERM
 TimeoutStopSec=60
 
@@ -23,8 +23,7 @@ LimitNOFILE=65536
 NoNewPrivileges=true
 ProtectSystem=full
 ProtectHome=true
-ReadWritePaths=/opt/interview/data /opt/interview/.runtime-config.json
-PrivateTmp=true
+ReadWritePaths=/opt/interview
 
 [Install]
 WantedBy=multi-user.target

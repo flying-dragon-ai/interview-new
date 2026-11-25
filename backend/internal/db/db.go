@@ -1,10 +1,12 @@
-// Package db 提供 ReadDB / WriteDB 双连接池的 SQLite 访问层。
+// Package db 提供 ReadDB / WriteDB 双连接池的 PostgreSQL 访问层。
 //
 // 架构约束（硬性）：
-//   - WAL + synchronous=NORMAL + mmap_size=128MiB + cache_size=-32000
-//   - ReadDB：mode=ro&_query_only=on，4-6 条连接并发读
-//   - WriteDB：SetMaxOpenConns(1) + _txlock=immediate + Go 层 sync.Mutex 串行化
-//   - wal_autocheckpoint=0：WAL checkpoint 控制权完全交给 Litestream
+//   - ReadDB：只读会话（default_transaction_read_only=on + 连接级 SET），4-6 条连接并发读
+//   - WriteDB：SetMaxOpenConns(1) + Go 层 sync.Mutex 串行化，配合组提交批量事务
+//   - 连接级参数：statement_timeout / idle_in_transaction_session_timeout / application_name
+//
+// 说明：本包从 SQLite 版本迁移而来。SQLite 的 WAL / mmap / cache_size / wal_autocheckpoint
+// 属于嵌入式引擎参数，PostgreSQL 由服务端统一管理，这里换成等价的会话级约束。
 package db
 
 import (
@@ -14,84 +16,69 @@ import (
 	"embed"
 	"fmt"
 	"io/fs"
-	"os"
-	"path/filepath"
 	"sort"
+	"strings"
 	"sync"
 	"time"
 
-	sqlite3 "github.com/mattn/go-sqlite3"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/stdlib"
 )
 
 //go:embed migrations/*.sql
 var migrationFS embed.FS
-
-// 底层 PRAGMA（WriteDB 连接建立时执行；ReadDB 只执行读侧安全项）。
-const (
-	pragmaJournalWAL     = "PRAGMA journal_mode = WAL"
-	pragmaSynchronous    = "PRAGMA synchronous = NORMAL"
-	pragmaMmapSize       = "PRAGMA mmap_size = 134217728"
-	pragmaCacheSize      = "PRAGMA cache_size = -32000"
-	pragmaWalAutocheckpt = "PRAGMA wal_autocheckpoint = 0"
-	pragmaQueryOnly      = "PRAGMA query_only = ON"
-)
 
 // DB 持有读写两个显式拆分的连接池。
 type DB struct {
 	Read  *sql.DB
 	Write *sql.DB
 	// WriteMu 在 Go 层串行化所有写入（含组提交协程与同步写路径），
-	// 与 SetMaxOpenConns(1) + _txlock=immediate 双保险，杜绝 SQLITE_BUSY。
+	// 与 WriteDB 单连接双保险，避免连接争用与长事务堆积。
 	WriteMu sync.Mutex
-	path    string
+	dsn     string
 }
 
 // Options 控制连接池参数。
 type Options struct {
 	// ReadPoolSize 读连接数，强制落在 [4,6]；0 取默认 6。
 	ReadPoolSize int
+	// StatementTimeout 单语句超时；0 取默认 30s。
+	StatementTimeout time.Duration
+	// IdleTxTimeout 事务内空闲超时；0 取默认 60s。
+	IdleTxTimeout time.Duration
 }
 
-// pragmaConnector 包装 mattn/go-sqlite3：每条物理连接建立后立即执行 PRAGMA。
-// database/sql 池化复用连接，PRAGMA 是连接级状态，必须在 Connect 时设置。
-type pragmaConnector struct {
-	dsn     string
-	pragmas []string
+// roConnector 包装 pgx 连接器：每条物理连接建立后立即切只读会话。
+// database/sql 池化复用连接，会话状态是连接级的，必须在 Connect 时设置。
+type roConnector struct {
+	inner driver.Connector
 }
 
-func (c *pragmaConnector) Connect(ctx context.Context) (driver.Conn, error) {
-	drv := &sqlite3.SQLiteDriver{}
-	conn, err := drv.Open(c.dsn)
+func (c roConnector) Connect(ctx context.Context) (driver.Conn, error) {
+	conn, err := c.inner.Connect(ctx)
 	if err != nil {
 		return nil, err
 	}
 	execer, ok := conn.(driver.ExecerContext)
 	if !ok {
 		_ = conn.Close()
-		return nil, fmt.Errorf("sqlite3 连接不支持 ExecerContext")
+		return nil, fmt.Errorf("pgx 连接不支持 ExecerContext")
 	}
-	for _, p := range c.pragmas {
-		if _, err := execer.ExecContext(ctx, p, nil); err != nil {
-			_ = conn.Close()
-			return nil, fmt.Errorf("执行 %q 失败: %w", p, err)
-		}
+	if _, err := execer.ExecContext(ctx, "SET SESSION CHARACTERISTICS AS TRANSACTION READ ONLY", nil); err != nil {
+		_ = conn.Close()
+		return nil, fmt.Errorf("只读会话设置失败: %w", err)
 	}
 	return conn, nil
 }
 
-func (c *pragmaConnector) Driver() driver.Driver { return &sqlite3.SQLiteDriver{} }
+func (c roConnector) Driver() driver.Driver { return c.inner.Driver() }
 
-// Open 打开（必要时创建）数据库：先以读写模式建库 + 跑迁移，再开只读池。
-func Open(path string, opts Options) (*DB, error) {
-	if path == "" {
-		return nil, fmt.Errorf("数据库路径为空")
+// Open 连接 PostgreSQL：先跑迁移（写池），再开只读池。
+func Open(dsn string, opts Options) (*DB, error) {
+	dsn = strings.TrimSpace(dsn)
+	if dsn == "" {
+		return nil, fmt.Errorf("DATABASE_URL 未配置")
 	}
-	if dir := filepath.Dir(path); dir != "" && dir != "." {
-		if err := os.MkdirAll(dir, 0o755); err != nil {
-			return nil, fmt.Errorf("创建数据目录失败: %w", err)
-		}
-	}
-
 	readPool := opts.ReadPoolSize
 	if readPool == 0 {
 		readPool = 6
@@ -102,46 +89,49 @@ func Open(path string, opts Options) (*DB, error) {
 	if readPool > 6 {
 		readPool = 6
 	}
+	stmtTimeout := opts.StatementTimeout
+	if stmtTimeout == 0 {
+		stmtTimeout = 30 * time.Second
+	}
+	idleTx := opts.IdleTxTimeout
+	if idleTx == 0 {
+		idleTx = 60 * time.Second
+	}
 
-	// WriteDB：单连接 + immediate 事务锁。wal_autocheckpoint=0 在建库第一时间生效。
-	writeDSN := "file:" + path + "?_busy_timeout=10000&_txlock=immediate&_foreign_keys=on"
-	write := sql.OpenDB(&pragmaConnector{
-		dsn: writeDSN,
-		pragmas: []string{
-			pragmaJournalWAL,
-			pragmaSynchronous,
-			pragmaMmapSize,
-			pragmaCacheSize,
-			pragmaWalAutocheckpt,
-		},
-	})
+	writeCfg, err := pgx.ParseConfig(dsn)
+	if err != nil {
+		return nil, fmt.Errorf("DATABASE_URL 解析失败: %w", err)
+	}
+	writeCfg.RuntimeParams["application_name"] = "interview-write"
+	writeCfg.RuntimeParams["statement_timeout"] = fmt.Sprintf("%d", stmtTimeout.Milliseconds())
+	writeCfg.RuntimeParams["idle_in_transaction_session_timeout"] = fmt.Sprintf("%d", idleTx.Milliseconds())
+	write := sql.OpenDB(stdlib.GetConnector(*writeCfg))
 	write.SetMaxOpenConns(1)
 	write.SetMaxIdleConns(1)
 	write.SetConnMaxLifetime(0)
 
-	d := &DB{Write: write, path: path}
+	d := &DB{Write: write, dsn: redactDSN(dsn)}
 	if err := d.migrate(context.Background()); err != nil {
 		_ = write.Close()
 		return nil, fmt.Errorf("迁移失败: %w", err)
 	}
 
-	// ReadDB：强制只读（DSN mode=ro&_query_only=on + 连接级 PRAGMA 双保险）。
-	readDSN := "file:" + path + "?mode=ro&_query_only=on&_busy_timeout=10000&_foreign_keys=on"
-	read := sql.OpenDB(&pragmaConnector{
-		dsn: readDSN,
-		pragmas: []string{
-			pragmaSynchronous,
-			pragmaMmapSize,
-			pragmaCacheSize,
-			pragmaQueryOnly,
-		},
-	})
+	readCfg, err := pgx.ParseConfig(dsn)
+	if err != nil {
+		_ = write.Close()
+		return nil, fmt.Errorf("DATABASE_URL 解析失败: %w", err)
+	}
+	readCfg.RuntimeParams["application_name"] = "interview-read"
+	readCfg.RuntimeParams["statement_timeout"] = fmt.Sprintf("%d", stmtTimeout.Milliseconds())
+	// 双保险：连接参数 + 连接建立后的 SET SESSION。
+	readCfg.RuntimeParams["default_transaction_read_only"] = "on"
+	read := sql.OpenDB(roConnector{inner: stdlib.GetConnector(*readCfg)})
 	read.SetMaxOpenConns(readPool)
 	read.SetMaxIdleConns(readPool)
 	read.SetConnMaxLifetime(0)
 	d.Read = read
 
-	// 预热一条读连接，尽早暴露 ro 配置错误。
+	// 预热一条读连接，尽早暴露只读配置错误。
 	if err := d.Read.PingContext(context.Background()); err != nil {
 		_ = read.Close()
 		_ = write.Close()
@@ -150,10 +140,22 @@ func Open(path string, opts Options) (*DB, error) {
 	return d, nil
 }
 
-// Path 返回数据库文件路径。
-func (d *DB) Path() string { return d.path }
+// DSN 返回脱敏后的连接串（日志/healthz 用，不含密码）。
+func (d *DB) DSN() string { return d.dsn }
 
-// WithWriteTx 在 WriteMu 保护下执行一个 immediate 事务。
+func redactDSN(dsn string) string {
+	cfg, err := pgx.ParseConfig(dsn)
+	if err != nil {
+		return "(unparsed)"
+	}
+	host := cfg.Host
+	if host == "" {
+		host = "?"
+	}
+	return fmt.Sprintf("postgres://%s@%s:%d/%s", cfg.User, host, cfg.Port, cfg.Database)
+}
+
+// WithWriteTx 在 WriteMu 保护下执行一个事务。
 func (d *DB) WithWriteTx(ctx context.Context, fn func(tx *sql.Tx) error) error {
 	d.WriteMu.Lock()
 	defer d.WriteMu.Unlock()
@@ -173,7 +175,7 @@ func (d *DB) migrate(ctx context.Context) error {
 	d.WriteMu.Lock()
 	defer d.WriteMu.Unlock()
 	if _, err := d.Write.ExecContext(ctx,
-		`CREATE TABLE IF NOT EXISTS schema_migrations (version TEXT PRIMARY KEY, applied_at TEXT NOT NULL)`); err != nil {
+		`CREATE TABLE IF NOT EXISTS schema_migrations (version TEXT PRIMARY KEY, applied_at TIMESTAMPTZ NOT NULL DEFAULT now())`); err != nil {
 		return err
 	}
 	entries, err := fs.ReadDir(migrationFS, "migrations")
@@ -190,7 +192,7 @@ func (d *DB) migrate(ctx context.Context) error {
 	for _, name := range names {
 		var exists int
 		if err := d.Write.QueryRowContext(ctx,
-			`SELECT COUNT(*) FROM schema_migrations WHERE version = ?`, name).Scan(&exists); err != nil {
+			`SELECT COUNT(*) FROM schema_migrations WHERE version = $1`, name).Scan(&exists); err != nil {
 			return err
 		}
 		if exists > 0 {
@@ -209,8 +211,7 @@ func (d *DB) migrate(ctx context.Context) error {
 			return fmt.Errorf("迁移 %s: %w", name, err)
 		}
 		if _, err := tx.ExecContext(ctx,
-			`INSERT INTO schema_migrations (version, applied_at) VALUES (?, ?)`,
-			name, time.Now().UTC().Format("2006-01-02T15:04:05.000Z")); err != nil {
+			`INSERT INTO schema_migrations (version) VALUES ($1)`, name); err != nil {
 			_ = tx.Rollback()
 			return err
 		}

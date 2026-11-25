@@ -73,7 +73,7 @@ func (s *Server) handleHealthz(w http.ResponseWriter, r *http.Request) {
 	committed, batches, dropped := s.Writer.Stats()
 	httpx.JSON(w, 200, map[string]any{
 		"ok":               true,
-		"db":               s.DB.Path(),
+		"db":               s.DB.DSN(),
 		"realtime_active":  s.Realtime.Active(),
 		"writer_committed": committed,
 		"writer_batches":   batches,

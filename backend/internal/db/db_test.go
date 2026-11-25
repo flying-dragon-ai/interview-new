@@ -1,84 +1,69 @@
-package db
+package db_test
 
 import (
 	"context"
 	"database/sql"
-	"path/filepath"
 	"testing"
+
+	"interview/backend/internal/db"
+	"interview/backend/internal/dbtest"
 )
 
-func openTemp(t *testing.T, opts Options) *DB {
+func openTemp(t *testing.T, opts db.Options) *db.DB {
 	t.Helper()
-	path := filepath.Join(t.TempDir(), "test.db")
-	d, err := Open(path, opts)
-	if err != nil {
-		t.Fatalf("Open: %v", err)
-	}
-	t.Cleanup(func() { _ = d.Close() })
-	return d
+	return dbtest.Open(t, opts)
 }
 
-func pragmaInt(t *testing.T, d *DB, query string) int64 {
-	t.Helper()
-	var v int64
-	if err := d.Write.QueryRow(query).Scan(&v); err != nil {
-		t.Fatalf("%s: %v", query, err)
-	}
-	return v
-}
-
-// 架构硬性约束：WAL / NORMAL / mmap 128MiB / cache -32000 / wal_autocheckpoint=0。
-func TestWritePragmas(t *testing.T) {
-	d := openTemp(t, Options{})
-	var mode string
-	if err := d.Write.QueryRow("PRAGMA journal_mode").Scan(&mode); err != nil || mode != "wal" {
-		t.Fatalf("journal_mode = %q (err %v), want wal", mode, err)
-	}
-	if v := pragmaInt(t, d, "PRAGMA synchronous"); v != 1 {
-		t.Fatalf("synchronous = %d, want 1 (NORMAL)", v)
-	}
-	if v := pragmaInt(t, d, "PRAGMA mmap_size"); v != 134217728 {
-		t.Fatalf("mmap_size = %d, want 134217728", v)
-	}
-	if v := pragmaInt(t, d, "PRAGMA cache_size"); v != -32000 {
-		t.Fatalf("cache_size = %d, want -32000", v)
-	}
-	if v := pragmaInt(t, d, "PRAGMA wal_autocheckpoint"); v != 0 {
-		t.Fatalf("wal_autocheckpoint = %d, want 0（checkpoint 交给 Litestream）", v)
-	}
-}
-
-// ReadDB 强制只读：query_only=1，写操作必须失败。
+// 架构硬性约束：ReadDB 只读会话、WriteDB 单连接、读池 4-6 条。
 func TestReadPoolReadOnly(t *testing.T) {
-	d := openTemp(t, Options{})
-	var qo int64
-	if err := d.Read.QueryRow("PRAGMA query_only").Scan(&qo); err != nil || qo != 1 {
-		t.Fatalf("read query_only = %d (err %v), want 1", qo, err)
+	d := openTemp(t, db.Options{})
+	var ro string
+	if err := d.Read.QueryRow("SHOW default_transaction_read_only").Scan(&ro); err != nil || ro != "on" {
+		t.Fatalf("read default_transaction_read_only = %q (err %v), want on", ro, err)
 	}
 	if _, err := d.Read.Exec("INSERT INTO avatars (name) VALUES ('x')"); err == nil {
 		t.Fatal("只读池执行 INSERT 竟然成功")
 	}
+	// 写池必须可写
+	if _, err := d.Write.Exec("INSERT INTO avatars (name) VALUES ('x')"); err != nil {
+		t.Fatalf("写池 INSERT 失败: %v", err)
+	}
 }
 
-// 连接池规格：Write 单连接；Read 4-6 条（越界钳制）。
 func TestPoolSizes(t *testing.T) {
-	d := openTemp(t, Options{ReadPoolSize: 99})
+	d := openTemp(t, db.Options{ReadPoolSize: 99})
 	if got := d.Write.Stats().MaxOpenConnections; got != 1 {
 		t.Fatalf("Write MaxOpenConnections = %d, want 1", got)
 	}
 	if got := d.Read.Stats().MaxOpenConnections; got != 6 {
 		t.Fatalf("Read MaxOpenConnections = %d, want 6（99 钳制到 6）", got)
 	}
-	d2 := openTemp(t, Options{ReadPoolSize: 2})
+	d2 := openTemp(t, db.Options{ReadPoolSize: 2})
 	if got := d2.Read.Stats().MaxOpenConnections; got != 4 {
 		t.Fatalf("Read MaxOpenConnections = %d, want 4（2 钳制到 4）", got)
 	}
 }
 
-// 迁移幂等：重复 Open 不重复建表、不报错。
+// 会话级参数：statement_timeout / application_name 生效。
+func TestSessionParams(t *testing.T) {
+	d := openTemp(t, db.Options{})
+	var appName string
+	if err := d.Write.QueryRow("SHOW application_name").Scan(&appName); err != nil || appName != "interview-write" {
+		t.Fatalf("write application_name = %q (err %v)", appName, err)
+	}
+	if err := d.Read.QueryRow("SHOW application_name").Scan(&appName); err != nil || appName != "interview-read" {
+		t.Fatalf("read application_name = %q (err %v)", appName, err)
+	}
+	var timeout string
+	if err := d.Write.QueryRow("SHOW statement_timeout").Scan(&timeout); err != nil || timeout == "0" {
+		t.Fatalf("statement_timeout = %q (err %v), want 非 0", timeout, err)
+	}
+}
+
+// 迁移幂等：重复 Open 不重复建表、不报错、数据保留。
 func TestMigrateIdempotent(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "test.db")
-	d1, err := Open(path, Options{})
+	dsn := dbtest.SchemaDSN(t)
+	d1, err := db.Open(dsn, db.Options{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -86,7 +71,7 @@ func TestMigrateIdempotent(t *testing.T) {
 		t.Fatal(err)
 	}
 	_ = d1.Close()
-	d2, err := Open(path, Options{})
+	d2, err := db.Open(dsn, db.Options{})
 	if err != nil {
 		t.Fatalf("二次 Open: %v", err)
 	}
@@ -102,9 +87,9 @@ func TestMigrateIdempotent(t *testing.T) {
 	}
 }
 
-// immediate 事务锁 + WriteMu：并发写不产生 SQLITE_BUSY。
+// WriteMu + 单连接：并发写不产生连接争用错误。
 func TestConcurrentWritesNoBusy(t *testing.T) {
-	d := openTemp(t, Options{})
+	d := openTemp(t, db.Options{})
 	ctx := context.Background()
 	const n = 64
 	done := make(chan error, n)
@@ -118,11 +103,34 @@ func TestConcurrentWritesNoBusy(t *testing.T) {
 	}
 	for i := 0; i < n; i++ {
 		if err := <-done; err != nil {
-			t.Fatalf("并发写入失败（SQLITE_BUSY 防线失效）: %v", err)
+			t.Fatalf("并发写入失败: %v", err)
 		}
 	}
 	var count int64
 	if err := d.Read.QueryRow("SELECT COUNT(*) FROM avatars").Scan(&count); err != nil || count != n {
 		t.Fatalf("count = %d (err %v), want %d", count, err, n)
 	}
+}
+
+// DSN 脱敏：日志里不能出现密码。
+func TestDSNRedacted(t *testing.T) {
+	d := openTemp(t, db.Options{})
+	dsn := d.DSN()
+	if dsn == "" || dsn == "(unparsed)" {
+		t.Fatalf("DSN = %q", dsn)
+	}
+	if contains(dsn, "interview:interview") {
+		t.Fatalf("DSN 未脱敏: %s", dsn)
+	}
+}
+
+func contains(s, sub string) bool {
+	return len(s) >= len(sub) && (func() bool {
+		for i := 0; i+len(sub) <= len(s); i++ {
+			if s[i:i+len(sub)] == sub {
+				return true
+			}
+		}
+		return false
+	})()
 }

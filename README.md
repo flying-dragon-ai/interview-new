@@ -94,9 +94,10 @@
 
 模块边界、数据流与安全约束的完整描述见 **[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)**。
 
-> **go-sqlite-backend 分支**：后端已用原生 Go + 静态编译 SQLite 从 0 重构为单二进制
-> （`backend/`，零外部中间件 / 零 ORM / ReadDB·WriteDB 双池 / 组提交落盘 / Litestream→R2 容灾 / systemd 部署）。
-> 前端契约零改动；构建与部署见 [backend/README.md](backend/README.md)。
+> **go-sqlite-backend 分支**：后端已用原生 Go 从 0 重构为单二进制
+> （`backend/`，零外部中间件 / 零 ORM / ReadDB·WriteDB 双池 / 组提交落盘 / systemd 部署）。
+> 数据层为 PostgreSQL（目标机自有 ECS 的现成库）；前端契约零改动。
+> 构建与部署见 [backend/README.md](backend/README.md)。
 > 原 `api/*.ts` 保留供 `pnpm dev` 本地中间件使用，生产部署以 `backend/interview-server` 为准。
 
 ## 快速开始

@@ -53,10 +53,10 @@ var Groups = []Group{
 	},
 	{
 		ID:          "db",
-		Title:       "数据库（SQLite）",
-		Description: "本地 SQLite 文件（WAL）。路径与读池大小改动后需重启服务生效；Litestream 负责异地容灾。",
+		Title:       "数据库（PostgreSQL）",
+		Description: "PostgreSQL 连接串。改动后需重启服务生效（连接池在启动时建立）。",
 		Fields: []Field{
-			{Key: "INTERVIEW_DB_PATH", Label: "数据库文件路径", Placeholder: "./data/interview.db"},
+			{Key: "DATABASE_URL", Label: "连接串", Secret: true, Placeholder: "postgresql://user:pass@host:5432/interview_db?sslmode=require"},
 			{Key: "READ_POOL_SIZE", Label: "读连接数（4-6）", Placeholder: "6"},
 		},
 	},

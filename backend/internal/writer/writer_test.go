@@ -3,28 +3,24 @@ package writer
 import (
 	"context"
 	"database/sql"
-	"path/filepath"
 	"sync"
 	"testing"
 	"time"
 
 	"interview/backend/internal/db"
+	"interview/backend/internal/dbtest"
 )
 
 func newTestWriter(t *testing.T) (*Writer, *db.DB) {
 	t.Helper()
-	d, err := db.Open(filepath.Join(t.TempDir(), "w.db"), db.Options{})
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = d.Close() })
+	d := dbtest.Open(t, db.Options{})
 	w := New(d, nil)
 	return w, d
 }
 
 func insertAvatar(name string) func(*sql.Tx) error {
 	return func(tx *sql.Tx) error {
-		_, err := tx.Exec("INSERT INTO avatars (name) VALUES (?)", name)
+		_, err := tx.Exec("INSERT INTO avatars (name) VALUES ($1)", name)
 		return err
 	}
 }

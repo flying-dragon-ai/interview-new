@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# 单二进制静态构建（Linux amd64，musl + CGO，SQLite 编进二进制）。
-# 依赖：Go >= 1.26、musl-gcc（Ubuntu: apt install musl-tools）、pnpm（前端）。
+# 单二进制静态构建（Linux amd64，纯 Go，无 CGO）。
+# 依赖：Go >= 1.26、pnpm（前端）。
 # 用法：bash backend/build.sh          # 前端 + 后端
 #       SKIP_WEB=1 bash backend/build.sh  # 只构建后端（沿用已拷入的 dist）
 set -euo pipefail
@@ -17,11 +17,9 @@ if [[ "${SKIP_WEB:-0}" != "1" ]]; then
   cp -r "$ROOT/dist/." internal/webui/dist/
 fi
 
-echo "[build] 后端：CGO + musl 静态链接"
-export CGO_ENABLED=1 GOOS=linux GOARCH=amd64 CC=musl-gcc
-go build -trimpath \
-  -ldflags '-s -w -extldflags "-static"' \
-  -o interview-server ./cmd/server
+echo "[build] 后端：纯 Go 静态链接（pgx 无 CGO 依赖）"
+export CGO_ENABLED=0 GOOS=linux GOARCH=amd64
+go build -trimpath -ldflags '-s -w' -o interview-server ./cmd/server
 
 file interview-server
 echo "[build] 产物：backend/interview-server（静态，无外部依赖）"

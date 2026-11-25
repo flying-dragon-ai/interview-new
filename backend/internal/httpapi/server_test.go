@@ -13,6 +13,7 @@ import (
 
 	"interview/backend/internal/config"
 	"interview/backend/internal/db"
+	"interview/backend/internal/dbtest"
 	"interview/backend/internal/hot"
 	"interview/backend/internal/llm"
 	"interview/backend/internal/llmroute"
@@ -26,14 +27,10 @@ const testWallet = "0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
 func newTestServer(t *testing.T) (*Server, *httptest.Server) {
 	t.Helper()
 	dir := t.TempDir()
-	t.Setenv("INTERVIEW_DB_PATH", filepath.Join(dir, "t.db"))
 	t.Setenv("RUNTIME_CONFIG_FILE", filepath.Join(dir, "rc.json"))
 	cfg := config.NewStore("")
 	getenv := func(k string) string { return cfg.Load().Get(k) }
-	d, err := db.Open(filepath.Join(dir, "t.db"), db.Options{})
-	if err != nil {
-		t.Fatal(err)
-	}
+	d := dbtest.Open(t, db.Options{})
 	w := writer.New(d, nil)
 	w.Start()
 	st := store.New(d, w)

@@ -122,9 +122,9 @@ func (q *Quota) persist(addr string, a *account) {
 	err := q.w.SubmitAsync(func(tx *sql.Tx) error {
 		_, err := tx.Exec(
 			`INSERT INTO wallet_credits (wallet_address, balance, updated_at)
-			 VALUES (?, ?, strftime('%Y-%m-%dT%H:%M:%fZ','now'))
-			 ON CONFLICT(wallet_address) DO UPDATE SET
-			   balance = excluded.balance, updated_at = excluded.updated_at`,
+			 VALUES ($1, $2, now())
+			 ON CONFLICT (wallet_address) DO UPDATE SET
+			   balance = excluded.balance, updated_at = now()`,
 			addr, bal)
 		return err
 	})
@@ -133,9 +133,9 @@ func (q *Quota) persist(addr string, a *account) {
 		_ = q.database.WithWriteTx(context.Background(), func(tx *sql.Tx) error {
 			_, err := tx.Exec(
 				`INSERT INTO wallet_credits (wallet_address, balance, updated_at)
-				 VALUES (?, ?, strftime('%Y-%m-%dT%H:%M:%fZ','now'))
-				 ON CONFLICT(wallet_address) DO UPDATE SET
-				   balance = excluded.balance, updated_at = excluded.updated_at`,
+				 VALUES ($1, $2, now())
+				 ON CONFLICT (wallet_address) DO UPDATE SET
+				   balance = excluded.balance, updated_at = now()`,
 				addr, bal)
 			return err
 		})

@@ -80,7 +80,7 @@ func (s *Store) CreateOrder(ctx context.Context, in CreateOrderInput) (map[strin
 	err := s.W.Submit(ctx, func(tx *sql.Tx) error {
 		rows, err := tx.QueryContext(ctx,
 			`INSERT INTO pay_orders (out_trade_no, sku, subject, total_amount, wallet_address, session_id, request_hash)
-			 VALUES (?, ?, ?, ?, ?, ?, ?) RETURNING *`,
+			 VALUES ($1, $2, $3, $4::numeric, $5, $6, $7) RETURNING *`,
 			in.OutTradeNo, in.SKU, in.Subject, in.TotalAmount, in.WalletAddress, in.SessionID, in.RequestHash)
 		if err != nil {
 			return err
@@ -104,7 +104,7 @@ func (s *Store) CreateOrder(ctx context.Context, in CreateOrderInput) (map[strin
 }
 
 func (s *Store) FindOrder(ctx context.Context, outTradeNo string) (map[string]any, error) {
-	rows, err := queryMaps(ctx, s.DB.Read, `SELECT * FROM pay_orders WHERE out_trade_no = ? LIMIT 1`, outTradeNo)
+	rows, err := queryMaps(ctx, s.DB.Read, `SELECT * FROM pay_orders WHERE out_trade_no = $1 LIMIT 1`, outTradeNo)
 	if err != nil || len(rows) == 0 {
 		return nil, err
 	}
@@ -120,7 +120,7 @@ func (s *Store) ListOrdersByWallet(ctx context.Context, wallet string, limit int
 		limit = 200
 	}
 	rows, err := queryMaps(ctx, s.DB.Read,
-		`SELECT * FROM pay_orders WHERE wallet_address = ? ORDER BY created_at DESC LIMIT ?`,
+		`SELECT * FROM pay_orders WHERE wallet_address = $1 ORDER BY created_at DESC LIMIT $2`,
 		strings.ToLower(wallet), limit)
 	if err != nil {
 		return nil, err
@@ -140,7 +140,7 @@ func (s *Store) RecordNotifyEvent(ctx context.Context, notifyID, outTradeNo stri
 	err := s.W.Submit(ctx, func(tx *sql.Tx) error {
 		res, err := tx.ExecContext(ctx,
 			`INSERT INTO pay_notify_events (notify_id, out_trade_no, trade_no, trade_status, raw_params)
-			 VALUES (?, ?, ?, ?, ?) ON CONFLICT(notify_id) DO NOTHING`,
+			 VALUES ($1, $2, $3, $4, $5::jsonb) ON CONFLICT (notify_id) DO NOTHING`,
 			notifyID, outTradeNo, tradeNo, tradeStatus, JSONOf(rawParams))
 		if err != nil {
 			return err
@@ -172,10 +172,10 @@ func (s *Store) MarkPaidIdempotent(ctx context.Context, in PaidInput) (bool, err
 	err := s.W.Submit(ctx, func(tx *sql.Tx) error {
 		res, err := tx.ExecContext(ctx,
 			`UPDATE pay_orders
-			    SET status = 'PAID', trade_no = ?, app_id = ?, seller_id = ?, buyer_id = ?, buyer_open_id = ?,
-			        paid_at = strftime('%Y-%m-%dT%H:%M:%fZ','now'), updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now'), raw_notify = ?
-			  WHERE out_trade_no = ? AND status <> 'PAID'`,
-			in.TradeNo, in.AppID, in.SellerID, in.BuyerID, in.BuyerOpenID, JSONOf(in.RawParams), in.OutTradeNo)
+			    SET status = 'PAID', trade_no = $2, app_id = $3, seller_id = $4, buyer_id = $5, buyer_open_id = $6,
+			        paid_at = now(), updated_at = now(), raw_notify = $7::jsonb
+			  WHERE out_trade_no = $1 AND status <> 'PAID'`,
+			in.OutTradeNo, in.TradeNo, in.AppID, in.SellerID, in.BuyerID, in.BuyerOpenID, JSONOf(in.RawParams))
 		if err != nil {
 			return err
 		}
@@ -199,11 +199,11 @@ func (s *Store) RecordTradeStatus(ctx context.Context, outTradeNo, tradeStatus s
 	return s.W.Submit(ctx, func(tx *sql.Tx) error {
 		_, err := tx.ExecContext(ctx,
 			`UPDATE pay_orders
-			    SET status = CASE WHEN status IN ('PAID','REFUNDED','PARTIAL_REFUNDED') THEN status ELSE ? END,
-			        closed_at = CASE WHEN ? THEN strftime('%Y-%m-%dT%H:%M:%fZ','now') ELSE closed_at END,
-			        updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now'), raw_notify = ?
-			  WHERE out_trade_no = ?`,
-			next, closed, JSONOf(rawParams), outTradeNo)
+			    SET status = CASE WHEN status IN ('PAID','REFUNDED','PARTIAL_REFUNDED') THEN status ELSE $2 END,
+			        closed_at = CASE WHEN $3 THEN now() ELSE closed_at END,
+			        updated_at = now(), raw_notify = $4::jsonb
+			  WHERE out_trade_no = $1`,
+			outTradeNo, next, closed, JSONOf(rawParams))
 		return err
 	})
 }
@@ -218,7 +218,8 @@ func (s *Store) ApplyRefund(ctx context.Context, outTradeNo, refundAmount string
 	err := s.W.Submit(ctx, func(tx *sql.Tx) error {
 		var total, refunded string
 		if err := tx.QueryRowContext(ctx,
-			`SELECT total_amount, refunded_amount FROM pay_orders WHERE out_trade_no = ?`, outTradeNo).Scan(&total, &refunded); err != nil {
+			`SELECT total_amount::text, refunded_amount::text FROM pay_orders WHERE out_trade_no = $1`,
+			outTradeNo).Scan(&total, &refunded); err != nil {
 			if err == sql.ErrNoRows {
 				return nil
 			}
@@ -235,8 +236,8 @@ func (s *Store) ApplyRefund(ctx context.Context, outTradeNo, refundAmount string
 			status = "REFUNDED"
 		}
 		rows, err := tx.QueryContext(ctx,
-			`UPDATE pay_orders SET refunded_amount = ?, status = ?, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now')
-			  WHERE out_trade_no = ? RETURNING *`, amountOf(newRef), status, outTradeNo)
+			`UPDATE pay_orders SET refunded_amount = $2::numeric, status = $3, updated_at = now()
+			  WHERE out_trade_no = $1 RETURNING *`, outTradeNo, amountOf(newRef), status)
 		if err != nil {
 			return err
 		}
@@ -261,10 +262,12 @@ func (s *Store) ApplyRefund(ctx context.Context, outTradeNo, refundAmount string
 
 // FindReusableAgentOrder 复用窗口内同一请求的未支付订单。
 func (s *Store) FindReusableAgentOrder(ctx context.Context, requestHash string, windowMinutes int) (map[string]any, error) {
-	cutoff := time.Now().UTC().Add(-time.Duration(windowMinutes) * time.Minute).Format("2006-01-02T15:04:05.000Z")
 	rows, err := queryMaps(ctx, s.DB.Read,
-		`SELECT * FROM pay_orders WHERE request_hash = ? AND status = 'CREATED' AND created_at > ? ORDER BY created_at DESC LIMIT 1`,
-		requestHash, cutoff)
+		`SELECT * FROM pay_orders
+		  WHERE request_hash = $1 AND status = 'CREATED'
+		    AND created_at > now() - ($2 * interval '1 minute')
+		  ORDER BY created_at DESC LIMIT 1`,
+		requestHash, windowMinutes)
 	if err != nil || len(rows) == 0 {
 		return nil, err
 	}
@@ -285,8 +288,8 @@ func (s *Store) FindOrderResult(ctx context.Context, outTradeNo string) (any, er
 func (s *Store) SaveOrderResult(ctx context.Context, outTradeNo string, result any) error {
 	return s.W.Submit(ctx, func(tx *sql.Tx) error {
 		_, err := tx.ExecContext(ctx,
-			`UPDATE pay_orders SET result_json = ?, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE out_trade_no = ?`,
-			JSONOf(result), outTradeNo)
+			`UPDATE pay_orders SET result_json = $2::jsonb, updated_at = now() WHERE out_trade_no = $1`,
+			outTradeNo, JSONOf(result))
 		return err
 	})
 }

@@ -33,9 +33,13 @@ func main() {
 	cfg := config.NewStore("")
 	getenv := func(key string) string { return cfg.Load().Get(key) }
 
-	dbPath := strings.TrimSpace(getenv("INTERVIEW_DB_PATH"))
-	if dbPath == "" {
-		dbPath = "./data/interview.db"
+	dsn := strings.TrimSpace(getenv("DATABASE_URL"))
+	if dsn == "" {
+		dsn = strings.TrimSpace(getenv("POSTGRES_URL"))
+	}
+	if dsn == "" {
+		log.Error("DATABASE_URL 未配置（PostgreSQL 连接串）")
+		os.Exit(1)
 	}
 	readPool := 0
 	if v := strings.TrimSpace(getenv("READ_POOL_SIZE")); v != "" {
@@ -43,7 +47,7 @@ func main() {
 			readPool = n
 		}
 	}
-	database, err := db.Open(dbPath, db.Options{ReadPoolSize: readPool})
+	database, err := db.Open(dsn, db.Options{ReadPoolSize: readPool})
 	if err != nil {
 		log.Error("数据库初始化失败", "error", err)
 		os.Exit(1)
@@ -87,7 +91,7 @@ func main() {
 	defer stop()
 
 	go func() {
-		log.Info("interview-server 启动", "addr", addr, "db", dbPath)
+		log.Info("interview-server 启动", "addr", addr, "db", database.DSN())
 		if err := httpServer.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
 			log.Error("HTTP 服务异常", "error", err)
 			stop()

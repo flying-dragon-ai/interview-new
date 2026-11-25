@@ -2,11 +2,11 @@ package hot
 
 import (
 	"context"
-	"path/filepath"
 	"testing"
 	"time"
 
 	"interview/backend/internal/db"
+	"interview/backend/internal/dbtest"
 	"interview/backend/internal/writer"
 )
 
@@ -82,10 +82,7 @@ func itoa(n int) string {
 
 func newQuota(t *testing.T) (*Quota, *db.DB, *writer.Writer) {
 	t.Helper()
-	d, err := db.Open(filepath.Join(t.TempDir(), "q.db"), db.Options{})
-	if err != nil {
-		t.Fatal(err)
-	}
+	d := dbtest.Open(t, db.Options{})
 	w := writer.New(d, nil)
 	w.Start()
 	t.Cleanup(func() {
