@@ -11,6 +11,12 @@
 # 证书由运维在 ECS 上生成（/opt/interview/certs/，SAN 含域名与公网 IP），
 # 浏览器首次访问点一次「继续访问」即获得安全上下文。备案下来切回 DOMAIN 主线。
 
+{
+	# 客户端按 IP 直连时不发 SNI（RFC 6066 禁止字面量 IP 作 SNI），
+	# caddy 匹配不到站点 → TLS 握手失败。default_sni 让这种情况落到 8443 的证书上。
+	default_sni groupinterview.online
+}
+
 # ---- 反代规则（两个站点共用，抽成 snippet 防漂移）----
 (app_proxy) {
 	# ---- WebSocket：/api/realtime 需要 upgrade 长连接 ----
