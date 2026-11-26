@@ -58,12 +58,16 @@ services:
       - "${HTTP_PORT:-80}:80"
       - "443:443"
       - "443:443/udp"     # HTTP/3
+      # 未备案过渡期：非标端口的 HTTPS（自签证书），麦克风/摄像头需要安全上下文
+      - "8443:8443"
     environment:
       DOMAIN: ${DOMAIN:-:80}   # 没域名时置 :80 走纯 HTTP，有域名自动签证书
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy_data:/data        # 证书存这里，删了这个卷会重新签发并触发 Let's Encrypt 频率限制
       - caddy_config:/config
+      # 8443 自签证书（运维在 ECS 的 /opt/interview/certs 生成，见 Caddyfile 文末）
+      - ./certs:/certs:ro
     depends_on:
       - app
     logging:

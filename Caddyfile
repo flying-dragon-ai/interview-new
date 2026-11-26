@@ -4,8 +4,15 @@
 #   DOMAIN=groupinterview.online  → 自动申请并续期 Let's Encrypt 证书，HTTP 强制跳 HTTPS
 #   DOMAIN=:80                    → 纯 HTTP（还没域名时的过渡态，摄像头功能会因非安全上下文失效）
 #   DOMAIN=:443                   → 自签证书（仅调试，浏览器会拦）
+#
+# 另有一个独立于 DOMAIN 的 8443 站点（见文末）：域名未备案时 80/443 的域名流量
+# 会被阿里云 Beaver 层拦（非标端口不受影响），麦克风/摄像头又必须在安全上下文
+# 才能用——所以未备案期间在 8443 上用机器预置的自签证书提供 HTTPS。
+# 证书由运维在 ECS 上生成（/opt/interview/certs/，SAN 含域名与公网 IP），
+# 浏览器首次访问点一次「继续访问」即获得安全上下文。备案下来切回 DOMAIN 主线。
 
-{$DOMAIN} {
+# ---- 反代规则（两个站点共用，抽成 snippet 防漂移）----
+(app_proxy) {
 	# ---- WebSocket：/api/realtime 需要 upgrade 长连接 ----
 	# 必须放在 /api/* 之前，否则会先被通用规则吃掉
 	@ws path /api/realtime
@@ -43,7 +50,6 @@
 
 	header {
 		-Server
-		Strict-Transport-Security "max-age=31536000; includeSubDomains"
 		X-Content-Type-Options nosniff
 		Referrer-Policy strict-origin-when-cross-origin
 	}
@@ -53,4 +59,20 @@
 		format console
 		level INFO
 	}
+}
+
+{$DOMAIN} {
+	import app_proxy
+
+	# HSTS 只在可信 TLS（CA 签发）上启用；自签证书的 8443 站点不设，
+	# 避免用户在警告页阶段把不可信凭据钉进浏览器。
+	header Strict-Transport-Security "max-age=31536000; includeSubDomains"
+}
+
+# ---- 未备案过渡期：8443 + 自签证书 ----
+# 证书在 ECS 上：/opt/interview/certs/{fullchain,key}.pem（compose 挂载为 /certs）。
+# 域名与公网 IP 都在 SAN 里，两种地址都能开。
+https://groupinterview.online:8443, https://47.116.3.23:8443 {
+	import app_proxy
+	tls /certs/fullchain.pem /certs/key.pem
 }
