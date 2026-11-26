@@ -60,9 +60,10 @@ docker compose --env-file deploy.env up -d caddy
 wait_healthy() {
   local deadline=$((SECONDS + HEALTH_TIMEOUT))
   while (( SECONDS < deadline )); do
-    # 容器内探测，绕开宿主网络与端口映射差异
+    # 容器内探测，绕开宿主网络与端口映射差异。
+    # curl（Go 镜像运行时装了）：healthz 会真探数据库，掉线时 503 → curl 非 0。
     if docker compose --env-file deploy.env exec -T app \
-         node -e "fetch('$HEALTH_URL').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))" 2>/dev/null; then
+         curl -fsS --max-time 5 "$HEALTH_URL" >/dev/null 2>&1; then
       return 0
     fi
     sleep 3

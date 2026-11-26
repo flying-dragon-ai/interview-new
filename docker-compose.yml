@@ -27,6 +27,10 @@ services:
       RUNTIME_CONFIG_FILE: /data/.runtime-config.json
     volumes:
       - app_data:/data
+    # 连宿主机上已发布的端口（如同机 PostgreSQL 的 5432）：
+    # app.env 里 DATABASE_URL 用 host.docker.internal 当主机名。
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     expose:
       - "3000"
     healthcheck:
