@@ -146,6 +146,24 @@ jobs:
           scp scripts/ecs/deploy.sh ecs:$APP_DIR/deploy.sh
           ssh ecs "chmod +x $APP_DIR/deploy.sh"
 
+
+      - name: 传输镜像到 ECS（SSH 直灌，绕开 GHCR 的大陆网络）
+        run: |
+          # 大陆机房从 GHCR 拉 blob 时好时坏（同一天实测 5KB/s 与 3.4MB/s 并存，
+          # 个别层反复 Retrying）。改用已验证的 SSH 通道直接灌镜像：
+          # buildx 缓存命中后本地出 tar → gzip → SSH 流式 docker load。
+          set -euo pipefail
+          IMAGE="${{ needs.build.outputs.image_pull }}:${{ needs.build.outputs.tag }}"
+          docker buildx create --use --name ci-load >/dev/null
+          docker buildx build \
+            --file ./backend/Dockerfile \
+            --tag "$IMAGE" \
+            --cache-from type=gha \
+            --output type=docker,dest=/tmp/interview-image.tar \
+            .
+          gzip -1 /tmp/interview-image.tar
+          echo "[load] tar 大小：$(du -h /tmp/interview-image.tar.gz | cut -f1)"
+          cat /tmp/interview-image.tar.gz | ssh ecs "gunzip -c | docker load"
       - name: 执行部署（含健康检查与回滚）
         run: |
           ssh ecs "$APP_DIR/deploy.sh ${{ needs.build.outputs.image_pull }}:${{ needs.build.outputs.tag }} ${{ github.sha }}"

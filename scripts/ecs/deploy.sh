@@ -49,8 +49,16 @@ set_env() {
 set_env APP_IMAGE "$IMAGE"
 set_env GIT_COMMIT "$COMMIT"
 
-echo "[deploy] pulling..."
-docker compose --env-file deploy.env pull app
+# 大陆机房的 GHCR blob CDN 路由时好时坏（实测同一天 5KB/s 与 3.4MB/s 并存，
+# 个别层反复 Retrying）。CI 已经用 docker save | ssh docker load 把镜像直灌进本机
+# （见 deploy-ecs.yml「传输镜像」步骤）：镜像在本地就跳过 pull，不再赌网络。
+# 手工部署 / 回滚时镜像不在本地，仍走 pull。
+if docker image inspect "$IMAGE" >/dev/null 2>&1; then
+  echo "[deploy] image already on host, skip pull: $IMAGE"
+else
+  echo "[deploy] pulling..."
+  docker compose --env-file deploy.env pull app
+fi
 
 echo "[deploy] starting..."
 # --no-deps：数据库与 Caddy 不在每次发布时重建，caddy 单独在首次部署时起
