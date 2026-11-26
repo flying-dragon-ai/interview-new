@@ -63,7 +63,11 @@ fi
 echo "[deploy] starting..."
 # --no-deps：数据库与 Caddy 不在每次发布时重建，caddy 单独在首次部署时起
 docker compose --env-file deploy.env up -d --no-deps app
-docker compose --env-file deploy.env up -d caddy
+# Caddyfile 是 bind mount：内容变了 caddy 不会自己 reload，compose 文件没变时
+# up -d 也不重建容器——只改 Caddyfile 的部署会静默跑旧配置（default_sni 那次就
+# 是这么漏的）。--force-recreate 保证每次部署吃到最新 Caddyfile；代价是每次
+# 部署 caddy 弹跳一次（~1s，与 app 重建同一窗口，SSE 早已断开重连）。
+docker compose --env-file deploy.env up -d --force-recreate caddy
 
 wait_healthy() {
   local deadline=$((SECONDS + HEALTH_TIMEOUT))
