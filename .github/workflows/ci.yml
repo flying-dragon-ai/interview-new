@@ -58,3 +58,60 @@ jobs:
 
       - name: 产物体积预算
         run: pnpm run check:bundle
+
+  # Go 后端（backend/）：与前端完全独立的门禁。
+  # 之前这里只有 pnpm 五步，21 个 Go 测试文件全靠人工在 WSL 里跑。
+  go:
+    name: Go 后端（vet / build / test）
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_DB: interview_test
+          POSTGRES_USER: interview
+          POSTGRES_PASSWORD: interview
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U interview -d interview_test"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 6
+
+    env:
+      TEST_DATABASE_URL: postgres://interview:interview@127.0.0.1:5432/interview_test?sslmode=disable
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: '1.26'
+          cache-dependency-path: backend/go.sum
+
+      # 回归守卫：//go:embed all:dist 要求 dist 目录存在。
+      # 根 .gitignore 里未锚定的 dist 曾把 backend/internal/webui/dist 一起吞掉，
+      # 导致全新 clone 上 go build 直接失败（pattern all:dist: no matching files found）。
+      - name: 校验 webui 占位产物已入库
+        run: |
+          if [ -z "$(git ls-files backend/internal/webui/dist/index.html)" ]; then
+            echo "::error::backend/internal/webui/dist/index.html 未被 git 跟踪，全新 clone 无法编译"
+            exit 1
+          fi
+
+      - name: go vet
+        working-directory: backend
+        run: go vet ./...
+
+      - name: go build
+        working-directory: backend
+        run: go build ./...
+
+      - name: go test（含 -race）
+        working-directory: backend
+        run: go test -race ./...

@@ -17,23 +17,24 @@ services:
     env_file:
       - ./app.env          # DEEPSEEK_* / STEPFUN_* / DATABASE_URL / VITE_*（不进仓库）
     environment:
-      PORT: "3000"
-      HOST: 0.0.0.0
+      # Go 后端读 LISTEN_ADDR（不是 PORT）；保留 PORT 只为兼容旧 deploy.env。
+      LISTEN_ADDR: ":3000"
       TZ: Asia/Shanghai
       GIT_COMMIT: ${GIT_COMMIT:-unknown}
-      # 单容器只有一个 pg Pool，默认 max:3 会把并发压死在 5s 超时上
-      DB_POOL_MAX: ${DB_POOL_MAX:-10}
+      # 读池大小，Go 侧钳制在 [4,6]；写池恒为单连接 + 串行化。
+      READ_POOL_SIZE: ${READ_POOL_SIZE:-6}
+      # 设置页覆盖层落盘位置（容器内 /data 是持久卷）。
+      RUNTIME_CONFIG_FILE: /data/.runtime-config.json
+    volumes:
+      - app_data:/data
     expose:
       - "3000"
     healthcheck:
-      test:
-        - CMD
-        - node
-        - -e
-        - "fetch('http://127.0.0.1:3000/healthz').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
+      # healthz 会真探数据库：数据库掉线时 503，容器转 unhealthy。
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:3000/healthz"]
       interval: 30s
       timeout: 5s
-      start_period: 25s
+      start_period: 20s
       retries: 3
     logging:
       driver: json-file
@@ -80,8 +81,11 @@ services:
       TZ: Asia/Shanghai
     volumes:
       - pgdata:/var/lib/postgresql/data
-      # 首次启动自动按序执行迁移脚本；已存在的库不会重跑
-      - ./db:/docker-entrypoint-initdb.d:ro
+      # 首次启动按序执行 *.sql；已存在的库不会重跑。
+      # 必须挂 Go 后端的完整 DDL（backend/internal/db/migrations），
+      # 不是仓库根的 db/ —— 那批是增量迁移，首条 ALTER TABLE simulation_sessions
+      # 在全新卷上必然失败（基表不在仓库里）。
+      - ./backend/internal/db/migrations:/docker-entrypoint-initdb.d:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-interview} -d ${POSTGRES_DB:-interview_db}"]
       interval: 10s
@@ -97,3 +101,4 @@ volumes:
   caddy_data:
   caddy_config:
   pgdata:
+  app_data:

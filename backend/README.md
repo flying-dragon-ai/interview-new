@@ -50,7 +50,8 @@
   JSON 形状与 PG 时代的 `SELECT *` 完全一致。
 - 所有写入经组提交器（单写协程批量事务）；需要持久化确认的路径（支付状态迁移、
   创建会话返回行）用 `Submit` 等待批次提交 ack，语义与原同步写一致。
-- 迁移在启动时自动执行（`schema_migrations` 记账，幂等）。
+- 迁移在启动时自动执行（`schema_migrations` 记账，幂等）。迁移器只跑 `*.sql`
+  且跳过 `*.down.sql` —— 回滚脚本不会在启动时误执行。
 
 ## 构建与测试
 
@@ -59,16 +60,68 @@
 bash backend/build.sh              # pnpm build + embed + 静态链接
 SKIP_WEB=1 bash backend/build.sh   # 只构建后端
 bash backend/dev-go.sh test ./...  # 全部 Go 测试（需要 PG，见下）
-bash backend/dev-go.sh test -race ./internal/writer/... ./internal/hot/...
+bash backend/dev-go.sh test -race ./...
 ```
 
 测试用真实 PostgreSQL：每个测试建独立 schema（`search_path` 隔离，结束 DROP CASCADE）。
 连接串取 `TEST_DATABASE_URL`，缺省 `postgres://interview:interview@127.0.0.1:5432/interview_test?sslmode=disable`；
-连不上时相关测试自动 skip。
+连不上时相关测试自动 skip。CI 里由 `postgres:17-alpine` service 提供（见 `.github/workflows/ci.yml` 的 `go` job）。
 
 产物 `backend/interview-server`：静态链接，`ldd` 报 not a dynamic executable。
 
+### 前端占位产物
+
+`internal/webui/dist/index.html` 是**提交进仓库的占位页**，存在的唯一理由是让
+`//go:embed all:dist` 在全新 clone 上也能编译（否则报
+`pattern all:dist: no matching files found`）。`build.sh` 会先 `rm -rf` 再整目录覆盖，
+所以真实产物不会残留占位页。
+
+副作用：跑过 `pnpm build` 之后 `git status` 会显示这个文件被改。提交前还原：
+
+```bash
+git checkout -- backend/internal/webui/dist/index.html
+```
+
+### 端到端冒烟
+
+```bash
+DATABASE_URL=postgres://interview:interview@127.0.0.1:5432/interview_local?sslmode=disable \
+  bash backend/scripts/smoke.sh
+```
+
+真起二进制、真连 PG、真打 HTTP：healthz（含数据库探活与脱敏）、嵌入产物、SPA 兜底、
+会话 CRUD、转写/事件/视觉、报告、状态迁移、级联删除、优雅停机与组提交排空。
+输出是可复现的文本记录（`backend/screenshots/smoke-pg.txt`），不是截图。
+
+## 可观测性
+
+- `GET /healthz` 会真探数据库（2s 上限）：数据库不可用返回 **503** + `db_ok:false`，
+  部署门禁与容器 healthcheck 都靠这个状态码。响应里的 `db` 字段只含 `host:port/db`，
+  不含用户名与密码。
+- 每个请求一条结构化访问日志（`request_id` / `method` / `path` / `status` / `bytes` /
+  `duration_ms` / `ip`），`X-Request-Id` 客户端可自带、服务端总是回写。
+- handler panic 由中间件兜住：记 `panic` + 完整 stack，回 500 JSON，连接不留在半开状态。
+- 中间件包装器透出 `http.Flusher` 与 `http.Hijacker`，SSE 与 WebSocket 不受影响。
+- `GET /metrics` 暴露 Prometheus 文本格式（`text/plain; version=0.0.4`）：
+  `interview_http_requests_total{method,status}`、`interview_http_request_duration_seconds_{sum,count}`、
+  `interview_http_inflight`、`interview_writer_{committed,batches,dropped,pending}`、
+  `interview_realtime_active`、`interview_db_up`。手写实现，不引第三方库。
+  与 healthz 一样不鉴权：只含计数与耗时，不含业务数据或凭据。
+
 ## 部署（ECS）
+
+### 容器（推荐，与 CI 一致）
+
+```bash
+docker build -f backend/Dockerfile -t interview-server .
+docker run --env-file backend/app.env -p 3000:3000 -v interview-data:/data interview-server
+```
+
+镜像三段构建：`node:24` 出前端产物 → `golang:1.26` 出静态二进制 → `debian:bookworm-slim`
+运行时（非 root，`/data` 持久卷存 `.runtime-config.json`）。
+`deploy-ecs.yml` 用的就是这个 Dockerfile。
+
+### systemd（无容器）
 
 ```bash
 sudo bash backend/deploy/install.sh backend/interview-server
@@ -79,7 +132,10 @@ sudo systemctl restart interview.service
 sudo bash /opt/interview/backup.sh /var/backups/interview
 # 灾难恢复
 sudo bash /opt/interview/restore.sh /var/backups/interview/interview-20260101-030000.dump.gz
+# 回滚 schema（破坏性，需 --yes）
+DATABASE_URL=... bash backend/deploy/rollback.sh --yes
 ```
+
 
 环境变量与原仓库一致（DEEPSEEK_* / STEPFUN_* / ALIPAY_* / SETTINGS_ADMIN_TOKEN / DATABASE_URL），
 另加 LISTEN_ADDR（默认 :3000）、READ_POOL_SIZE（4-6）。

@@ -94,6 +94,9 @@ jobs:
         uses: docker/build-push-action@v6
         with:
           context: .
+          # 生产镜像 = 前端 Vite 产物 + 原生 Go 单二进制（backend/Dockerfile）。
+          # 根 Dockerfile 是 Node/Vercel 时代的产物，保留仅供本地对照，不再进流水线。
+          file: ./backend/Dockerfile
           push: true
           # latest 只作人工排查用；部署永远钉 sha 标签，回滚才能精确复现
           tags: |

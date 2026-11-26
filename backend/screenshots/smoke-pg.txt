@@ -1,0 +1,75 @@
+interview-server 端到端冒烟
+  二进制：/mnt/d/codingProjects/GITHUB/interview-new-go/backend/interview-server
+  数据库：postgres://***@127.0.0.1:5432/interview_local?sslmode=disable
+  端口：  39117
+
+=== 构建 ===
+  PASS  二进制就绪 ELF 64-bit LSB executable, x86-64, version 1 (SYSV), statica
+
+=== 启动 ===
+  pid=1962  日志=/tmp/interview-smoke-uQCWJh.log
+  PASS  healthz 就绪
+
+=== healthz（真探数据库） ===
+  GET /healthz → 200
+  {"db":"127.0.0.1:5432/interview_local","db_latency_ms":1,"db_ok":true,"ok":true,"realtime_active":0,"writer_batches":0,"writer_committed":0,"writer_dropped":0,"writer_pending":0}
+  PASS  状态码 200
+  PASS  db_ok=true
+  PASS  连接串已脱敏（无用户名）
+
+=== metrics（Prometheus 文本格式） ===
+  PASS  GET /metrics → 200，含 http 计数与 db_up
+
+=== 嵌入的前端产物 ===
+  PASS  GET / → 200 且返回 HTML（1899 字节）
+
+=== SPA 兜底 ===
+  PASS  GET /room/does-not-exist → 200（回 index.html）
+
+=== 头像目录 ===
+  PASS  GET /api/avatars → 200（4025 字节）
+
+=== 会话 CRUD ===
+  PASS  POST /api/session → 200 id=8
+  PASS  GET /api/session?wallet_address=… → 200，1 条
+  PASS  GET /api/sessions/8 → 200
+
+=== 转写 / 事件 / 视觉 ===
+  PASS  POST /api/message → 200
+  PASS  POST /api/events → 200
+  PASS  GET /api/events → 200，非法 event_type 已过滤（1 条）
+  PASS  POST /api/sessions/8/visual → 200
+
+=== 报告 ===
+  PASS  POST /api/feedback → 200
+  PASS  GET /api/sessions/8/report → 200 overall_score=85
+
+=== 状态迁移 ===
+  PASS  PUT /api/session FINISHED → 200 且写了 ended_at
+
+=== 级联删除 ===
+  PASS  DELETE /api/sessions/8 → 200
+  PASS  删除后详情 → 404
+  PASS  删除后转写无残留
+  PASS  删除后事件无残留
+
+=== 优雅停机 ===
+  PASS  SIGTERM 后已退出
+  PASS  组提交队列已排空（无丢数据）
+  PASS  退出日志完整
+
+=== 服务端日志（尾部） ===
+  time=2026-11-26T15:52:00.949+08:00 level=INFO msg=http request_id=22e05019df2fc422 method=GET path=/api/events status=200 bytes=154 duration_ms=1 ip=127.0.0.1
+  time=2026-11-26T15:52:01.032+08:00 level=INFO msg=http request_id=2e60511b5882c7c5 method=POST path=/api/sessions/8/visual status=200 bytes=15 duration_ms=26 ip=127.0.0.1
+  time=2026-11-26T15:52:01.069+08:00 level=INFO msg=http request_id=894847813e474da8 method=POST path=/api/feedback status=200 bytes=260 duration_ms=19 ip=127.0.0.1
+  time=2026-11-26T15:52:01.085+08:00 level=INFO msg=http request_id=d9653c9453275055 method=GET path=/api/sessions/8/report status=200 bytes=260 duration_ms=1 ip=127.0.0.1
+  time=2026-11-26T15:52:01.189+08:00 level=INFO msg=http request_id=99ce364db0aa6587 method=PUT path=/api/session status=200 bytes=401 duration_ms=16 ip=127.0.0.1
+  time=2026-11-26T15:52:01.254+08:00 level=INFO msg=http request_id=8f300cf386f8c6f3 method=DELETE path=/api/sessions/8 status=200 bytes=14 duration_ms=17 ip=127.0.0.1
+  time=2026-11-26T15:52:01.269+08:00 level=INFO msg=http request_id=4c04f4e1c624ad5d method=GET path=/api/sessions/8 status=404 bytes=28 duration_ms=0 ip=127.0.0.1
+  time=2026-11-26T15:52:01.286+08:00 level=INFO msg=http request_id=8e1bc50c75fccc3c method=GET path=/api/message status=200 bytes=3 duration_ms=1 ip=127.0.0.1
+  time=2026-11-26T15:52:01.331+08:00 level=INFO msg=http request_id=261d478956177e2a method=GET path=/api/events status=200 bytes=3 duration_ms=0 ip=127.0.0.1
+  time=2026-11-26T15:52:01.407+08:00 level=INFO msg=收到停机信号，开始优雅退出
+  time=2026-11-26T15:52:01.407+08:00 level=INFO msg=组提交已排空 committed=7 batches=7
+  time=2026-11-26T15:52:01.407+08:00 level=INFO msg="interview-server 已退出"
+
+结果：全部通过

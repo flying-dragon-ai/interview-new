@@ -3,8 +3,10 @@
 package httpapi
 
 import (
+	"context"
 	"net/http"
 	"regexp"
+	"time"
 
 	"interview/backend/internal/config"
 	"interview/backend/internal/db"
@@ -29,6 +31,9 @@ type Server struct {
 	Route    *llmroute.Service
 	Realtime *realtime.Proxy
 	WebUI    http.Handler // embed 的静态资源 + SPA 兜底
+	// Metrics 是进程内计数器（/metrics）。为 nil 时 Routes 自动补一个，
+	// 这样测试里直接构造 Server 也不会 nil panic。
+	Metrics *metrics
 }
 
 var walletRe = regexp.MustCompile(`^0x[0-9a-fA-F]{40}$`)
@@ -37,7 +42,12 @@ var walletRe = regexp.MustCompile(`^0x[0-9a-fA-F]{40}$`)
 func (s *Server) Routes() http.Handler {
 	mux := http.NewServeMux()
 
+	if s.Metrics == nil {
+		s.Metrics = newMetrics()
+	}
+
 	mux.HandleFunc("/healthz", s.handleHealthz)
+	mux.HandleFunc("/metrics", s.handleMetrics)
 
 	mux.HandleFunc("/api/llm", s.handleLLM)
 	mux.HandleFunc("/api/asr", s.handleASR)
@@ -66,20 +76,41 @@ func (s *Server) Routes() http.Handler {
 			httpx.Err(w, 404, "Not found")
 		})
 	}
-	return mux
+	// 中间件：requestID → panic 恢复 → 访问日志（含 SSE/WS 接口透传）。
+	return s.withMiddleware(mux)
 }
+
+// healthzTimeout 是探活查询的上限：healthz 必须比任何依赖都快失败，
+// 否则部署门禁会跟着数据库一起挂住。
+const healthzTimeout = 2 * time.Second
 
 func (s *Server) handleHealthz(w http.ResponseWriter, r *http.Request) {
 	committed, batches, dropped := s.Writer.Stats()
-	httpx.JSON(w, 200, map[string]any{
-		"ok":               true,
-		"db":               s.DB.DSN(),
+
+	ctx, cancel := context.WithTimeout(r.Context(), healthzTimeout)
+	defer cancel()
+	start := time.Now()
+	dbErr := s.DB.Ping(ctx)
+	dbLatency := time.Since(start).Milliseconds()
+
+	payload := map[string]any{
+		"ok":               dbErr == nil,
+		"db":               s.DB.Host(),
+		"db_ok":            dbErr == nil,
+		"db_latency_ms":    dbLatency,
 		"realtime_active":  s.Realtime.Active(),
 		"writer_committed": committed,
 		"writer_batches":   batches,
 		"writer_dropped":   dropped,
 		"writer_pending":   s.Writer.Pending(),
-	})
+	}
+	if dbErr != nil {
+		// 数据库不可用即整体不可用：部署门禁与容器 healthcheck 都靠这个状态码。
+		payload["db_error"] = dbErr.Error()
+		httpx.JSON(w, http.StatusServiceUnavailable, payload)
+		return
+	}
+	httpx.JSON(w, http.StatusOK, payload)
 }
 
 // getenv 读当前配置快照。

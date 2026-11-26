@@ -84,6 +84,11 @@ func main() {
 		Addr:              addr,
 		Handler:           server.Routes(),
 		ReadHeaderTimeout: 10 * time.Second,
+		// ReadTimeout 覆盖整个请求体读取：没有它，慢速上传可以无限占住连接。
+		// 32MB 请求体上限（httpx.ReadBodyJSON）在 60s 内传完绰绰有余。
+		ReadTimeout: 60 * time.Second,
+		// IdleTimeout 回收 keep-alive 空闲连接，避免连接表被长尾客户端占满。
+		IdleTimeout: 120 * time.Second,
 		// 不设 WriteTimeout：SSE 流式与 WebSocket 长连接需要。
 	}
 

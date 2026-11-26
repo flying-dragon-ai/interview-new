@@ -5,6 +5,7 @@ package llmroute
 import (
 	"context"
 	"encoding/json"
+	"math"
 	"net/http"
 	"regexp"
 	"strings"
@@ -45,9 +46,17 @@ func textField(payload map[string]any, key, fallback string) string {
 	return strings.Trim(string(b), `"`)
 }
 
+// finiteNumber 只接受有限浮点。NaN/Inf 会让 json.Marshal 直接失败
+// （json: unsupported value: +Inf），一旦漏进角色卡就会把整个 SSE done 事件打挂。
 func finiteNumber(v any) (float64, bool) {
 	f, ok := v.(float64)
-	return f, ok
+	if !ok {
+		return 0, false
+	}
+	if math.IsNaN(f) || math.IsInf(f, 0) {
+		return 0, false
+	}
+	return f, true
 }
 
 func numberField(payload map[string]any, key string, fallback float64) float64 {

@@ -140,8 +140,27 @@ func Open(dsn string, opts Options) (*DB, error) {
 	return d, nil
 }
 
-// DSN 返回脱敏后的连接串（日志/healthz 用，不含密码）。
+// DSN 返回脱敏后的连接串（日志用，不含密码）。
 func (d *DB) DSN() string { return d.dsn }
+
+// Host 返回脱敏后的 host:port/db（healthz 用，不含用户名与密码）。
+func (d *DB) Host() string {
+	cfg, err := pgx.ParseConfig(d.dsn)
+	if err != nil {
+		return "?"
+	}
+	host := cfg.Host
+	if host == "" {
+		host = "?"
+	}
+	return fmt.Sprintf("%s:%d/%s", host, cfg.Port, cfg.Database)
+}
+
+// Ping 探活读池（healthz 用）。读池不可用即视为整体不可用：
+// 写池单连接，读池挂了写池也撑不住业务。
+func (d *DB) Ping(ctx context.Context) error {
+	return d.Read.PingContext(ctx)
+}
 
 func redactDSN(dsn string) string {
 	cfg, err := pgx.ParseConfig(dsn)
@@ -170,6 +189,13 @@ func (d *DB) WithWriteTx(ctx context.Context, fn func(tx *sql.Tx) error) error {
 	return tx.Commit()
 }
 
+// isForwardMigration 判定一个文件名是否该在启动时执行。
+// 只跑 *.sql，且跳过 *.down.sql —— 回滚脚本由 deploy/rollback.sh 手工执行，
+// 混进启动流程会把刚建好的表删掉。非 .sql 文件（README 等）同样跳过。
+func isForwardMigration(name string) bool {
+	return strings.HasSuffix(name, ".sql") && !strings.HasSuffix(name, ".down.sql")
+}
+
 // migrate 按文件名顺序应用 embed 的 SQL 迁移（幂等，schema_migrations 记账）。
 func (d *DB) migrate(ctx context.Context) error {
 	d.WriteMu.Lock()
@@ -184,10 +210,14 @@ func (d *DB) migrate(ctx context.Context) error {
 	}
 	names := make([]string, 0, len(entries))
 	for _, e := range entries {
-		if !e.IsDir() {
+		if e.IsDir() {
+			continue
+		}
+		if isForwardMigration(e.Name()) {
 			names = append(names, e.Name())
 		}
 	}
+
 	sort.Strings(names)
 	for _, name := range names {
 		var exists int

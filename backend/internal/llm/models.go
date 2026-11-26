@@ -137,7 +137,9 @@ func collectModelIDs(value any, out *[]string, depth int) {
 // NormalizeModelList 去重 + 稳定排序 + 截断。
 func NormalizeModelList(ids []string) []string {
 	seen := make(map[string]bool)
-	var out []string
+	// 必须是非 nil 切片：ListModelsResult.Models 没有 omitempty，
+	// nil 会序列化成 null，前端 models.map(...) 直接抛。TS 侧恒回 []。
+	out := make([]string, 0, len(ids))
 	for _, raw := range ids {
 		id := strings.TrimSpace(raw)
 		if id == "" || len(id) > 200 || seen[id] {

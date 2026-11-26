@@ -18,8 +18,10 @@ lerna-debug.log*
 # 依赖与构建产物
 # ============================================================
 node_modules
-dist
-dist-ssr
+# 锚定到仓库根：未锚定的 dist 会连 backend/internal/webui/dist 一起吞掉，
+# 导致 //go:embed all:dist 在全新 clone 上直接编译失败。
+/dist
+/dist-ssr
 *.local
 # Vite / Turbopack 缓存（node_modules/.vite 已被 node_modules 覆盖，这里兜底自定义 cacheDir）
 .vite/

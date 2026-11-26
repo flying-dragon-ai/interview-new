@@ -7,7 +7,9 @@ HERE="$(cd "$(dirname "$0")" && pwd)"
 DATA="${INTERVIEW_DATA_DIR:-/tmp/interview-local}"
 mkdir -p "$DATA"
 cd "$HERE"
-: "${DATABASE_URL:=postgres://interview:interview@127.0.0.1:5432/interview_test?sslmode=disable}"
+# 默认指向独立的本地库 interview_local，不是 interview_test ——
+# dbtest 会对测试库里的 schema 做 DROP CASCADE，本地跑服务绝不能连它。
+: "${DATABASE_URL:=postgres://interview:interview@127.0.0.1:5432/interview_local?sslmode=disable}"
 if [[ ! -x ./interview-server ]]; then
   echo "[run] 二进制缺失，先构建"
   SKIP_WEB=1 bash ./build.sh
