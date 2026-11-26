@@ -81,7 +81,10 @@ services:
     environment:
       POSTGRES_DB: ${POSTGRES_DB:-interview_db}
       POSTGRES_USER: ${POSTGRES_USER:-interview}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?localdb 模式必须设置 POSTGRES_PASSWORD}
+      # 不能用 :? 强制变量：compose 对全部服务插值（含未激活的 profile），
+      # 不设就挂在这里， --profile localdb 根本跑不到。空值放行，postgres
+      # 镜像自己对空密码会给出同样明确的报错。
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-}
       TZ: Asia/Shanghai
     volumes:
       - pgdata:/var/lib/postgresql/data
