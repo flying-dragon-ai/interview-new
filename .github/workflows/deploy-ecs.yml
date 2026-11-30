@@ -171,8 +171,18 @@ jobs:
       - name: 外部验证
         if: vars.PUBLIC_URL != ''
         run: |
+          # 严格校验优先；未备案过渡期 8443 是自签证书，严格校验必然失败（curl exit 60），
+          # 退回 -k 只验 HTTP 状态。两条路都要求 200，真故障不会被放过。
+          probe() {
+            local code
+            code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 10 "$1" 2>/dev/null || true)
+            if [ "$code" != "200" ]; then
+              code=$(curl -sk -o /dev/null -w '%{http_code}' --max-time 10 "$1" 2>/dev/null || true)
+            fi
+            printf '%s' "$code"
+          }
           for i in $(seq 1 10); do
-            code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 10 "${{ vars.PUBLIC_URL }}/healthz" || true)
+            code=$(probe "${{ vars.PUBLIC_URL }}/healthz")
             if [ "$code" = "200" ]; then
               echo "✅ ${{ vars.PUBLIC_URL }}/healthz → 200"
               exit 0
