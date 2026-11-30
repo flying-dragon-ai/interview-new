@@ -6,6 +6,7 @@ import (
 	"context"
 	"net/http"
 	"regexp"
+	"sync"
 	"time"
 
 	"interview/backend/internal/config"
@@ -34,6 +35,8 @@ type Server struct {
 	// Metrics 是进程内计数器（/metrics）。为 nil 时 Routes 自动补一个，
 	// 这样测试里直接构造 Server 也不会 nil panic。
 	Metrics *metrics
+	// agentInflight 让同一订单的并发交付单飞（单二进制进程内权威）。
+	agentInflight sync.Map
 }
 
 var walletRe = regexp.MustCompile(`^0x[0-9a-fA-F]{40}$`)

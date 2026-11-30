@@ -130,8 +130,9 @@ func (s *Server) handlePayNotify(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !firstTime {
-		success()
-		return
+		// 重复通知也要继续走幂等状态迁移：上次可能已写入 notify_id，
+		// 但在 MarkPaid/RecordTradeStatus 前失败。直接 success 会让订单永久停在 CREATED。
+		slog.Warn("alipay notify duplicate notify_id, re-run idempotent transition", "notify_id", notifyID)
 	}
 
 	// 4. 状态迁移
@@ -149,11 +150,7 @@ func (s *Server) handlePayNotify(w http.ResponseWriter, r *http.Request) {
 		}
 		// 发货钩子：幂等由 MarkPaidIdempotent 返回值保证，重复通知不重复发货。
 		if changed {
-			if wallet, ok := order["wallet_address"].(string); ok && wallet != "" {
-				if credits := skuCredits(toString(order["sku"])); credits > 0 {
-					s.Quota.Grant(wallet, credits)
-				}
-			}
+			s.grantOrderCredits(order)
 		}
 	} else {
 		if err := s.Store.RecordTradeStatus(r.Context(), outTradeNo, tradeStatus, params); err != nil {

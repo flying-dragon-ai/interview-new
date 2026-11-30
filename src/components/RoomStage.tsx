@@ -73,6 +73,14 @@ const RoomStage: React.FC<RoomStageProps> = ({
 
   const { controller, snapshot } = useSession(deps);
 
+  // realtime 耳会话接管后，按键 ASR 已在 controller 侧取消；UI 也必须退出录音态
+  useEffect(() => {
+    if (snapshot.realtimeStatus !== 'active') return;
+    setListening(false);
+    setPartial('');
+    asrFinalRef.current = '';
+  }, [snapshot.realtimeStatus]);
+
   // 开场白：进入房间后由主持/主面试官播报一次（PRD 4.）
   useEffect(() => {
     controller.announceOpening();
@@ -147,7 +155,9 @@ const RoomStage: React.FC<RoomStageProps> = ({
       <InterviewRoom
         {...view}
         onSend={(text) => controller.sendTextMessage(text)}
-        onBargeIn={() => void handleVoiceInput()}
+        onBargeIn={() => controller.bargeIn()}
+        onVoiceInput={() => void handleVoiceInput()}
+        onTyping={() => controller.noteUserActivity()}
         onToggleMute={() => controller.toggleMic()}
         onToggleCamera={() => controller.toggleCamera()}
         onToggleTextInput={() => setTextInputOpen((v) => !v)}

@@ -3,6 +3,7 @@ package writer
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"sync"
 	"testing"
 	"time"
@@ -87,6 +88,25 @@ func TestSubmitAfterShutdown(t *testing.T) {
 	}
 	if err := w.Submit(context.Background(), insertAvatar("late")); err != ErrClosed {
 		t.Fatalf("Shutdown 后 Submit = %v, want ErrClosed", err)
+	}
+}
+
+// 单事件失败只能回滚它自己：同批其他用户的写入必须提交（请求 ctx 取消不得连坐）。
+func TestCommitIsolatesEventFailure(t *testing.T) {
+	w, d := newTestWriter(t)
+	failing := &Event{Apply: func(*sql.Tx) error { return errors.New("client canceled") }}
+	ok := &Event{Apply: insertAvatar("kept")}
+	if err := w.commit([]*Event{failing, ok}); err != nil {
+		t.Fatalf("commit: %v", err)
+	}
+	if failing.err == nil {
+		t.Fatal("失败事件未记录错误")
+	}
+	if ok.err != nil {
+		t.Fatalf("同批成功事件被连坐: %v", ok.err)
+	}
+	if got := count(t, d); got != 1 {
+		t.Fatalf("成功事件落盘 %d 条, want 1", got)
 	}
 }
 

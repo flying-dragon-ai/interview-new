@@ -10,6 +10,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"fmt"
 	"log/slog"
 	"sync"
 	"sync/atomic"
@@ -29,10 +30,11 @@ var (
 	ErrQueueFull = errors.New("写入队列已满")
 )
 
-// Event 是一次待落盘的写入。Apply 在组提交事务内执行。
+// Event 是一次待落盘的写入。Apply 在组提交事务内执行；err 由写协程回填。
 type Event struct {
 	Apply func(tx *sql.Tx) error
 	ack   chan error
+	err   error
 }
 
 // Writer 是单写协程的组提交器。
@@ -127,17 +129,23 @@ func (w *Writer) loop() {
 		if len(batch) == 0 {
 			return
 		}
-		err := w.commit(batch)
-		if err != nil {
+		if err := w.commit(batch); err != nil {
 			w.log.Error("组提交失败", "count", len(batch), "error", err)
-		} else {
-			w.committed.Add(int64(len(batch)))
-			w.batches.Add(1)
 		}
+		ok := int64(0)
 		for _, e := range batch {
-			if e.ack != nil {
-				e.ack <- err
+			if e.err == nil {
+				ok++
+			} else {
+				w.log.Warn("组提交事件失败", "error", e.err)
 			}
+			if e.ack != nil {
+				e.ack <- e.err
+			}
+		}
+		if ok > 0 {
+			w.committed.Add(ok)
+			w.batches.Add(1)
 		}
 		batch = batch[:0]
 	}
@@ -170,20 +178,49 @@ func (w *Writer) loop() {
 }
 
 // commit 在 WriteMu + 单连接 + immediate 事务下批量提交。
+// 每个事件包在 SAVEPOINT 里：某个请求的 ctx 被取消只会回滚它自己，
+// 不会把同批其他用户的事件一起回滚（请求 A 断开不得让 B 的支付/转写失败）。
 func (w *Writer) commit(batch []*Event) error {
 	w.database.WriteMu.Lock()
 	defer w.database.WriteMu.Unlock()
 	tx, err := w.database.Write.Begin()
 	if err != nil {
+		for _, e := range batch {
+			e.err = err
+		}
 		return err
 	}
-	for _, e := range batch {
+	for i, e := range batch {
+		e.err = nil
+		sp := fmt.Sprintf("event_%d", i)
+		if _, err := tx.Exec("SAVEPOINT " + sp); err != nil {
+			for _, rest := range batch[i:] {
+				rest.err = err
+			}
+			break
+		}
 		if err := e.Apply(tx); err != nil {
-			_ = tx.Rollback()
-			return err
+			e.err = err
+			_, _ = tx.Exec("ROLLBACK TO SAVEPOINT " + sp)
+			_, _ = tx.Exec("RELEASE SAVEPOINT " + sp)
+			continue
+		}
+		if _, err := tx.Exec("RELEASE SAVEPOINT " + sp); err != nil {
+			for _, rest := range batch[i:] {
+				rest.err = err
+			}
+			break
 		}
 	}
-	return tx.Commit()
+	if err := tx.Commit(); err != nil {
+		for _, e := range batch {
+			if e.err == nil {
+				e.err = err
+			}
+		}
+		return err
+	}
+	return nil
 }
 
 // Shutdown 拒绝新事件 → 等发送方退出 → Drain 排空 → flush → 返回。

@@ -58,8 +58,12 @@ export class VisionClient {
   private inFlight = 0;
   private lastFlushAt = Date.now();
   private stopped = false;
+  /** stop 幂等：degrade 与关摄像头并发时，两边必须等同一次 flush 完成 */
+  private stopPromise: Promise<VisualFeatureRow[]> | null = null;
   private rows: VisualFeatureRow[] = [];
   private unsent: VisualFeatureRow[] = [];
+  /** 串行化落库：maybeFlush 与 stop 可能同时触发，两路 splice 同一队列会乱序/漏批 */
+  private flushChain: Promise<void> = Promise.resolve();
 
   constructor(options: VisionClientOptions) {
     this.stream = options.stream;
@@ -108,8 +112,13 @@ export class VisionClient {
     document.addEventListener('visibilitychange', this.onVisibility);
   }
 
-  /** 停止：冲刷最后一段 + 落库 + 回收资源；返回内存行（无 DB 时供本地使用）。 */
-  async stop(): Promise<VisualFeatureRow[]> {
+  /** 停止：冲刷最后一段 + 落库 + 回收资源；并发调用共享同一次停止（不得返回半截 rows）。 */
+  stop(): Promise<VisualFeatureRow[]> {
+    this.stopPromise ??= this.doStop();
+    return this.stopPromise;
+  }
+
+  private async doStop(): Promise<VisualFeatureRow[]> {
     if (this.stopped) return this.rows;
     this.stopped = true;
 
@@ -119,23 +128,26 @@ export class VisionClient {
 
     const worker = this.worker;
     if (worker) {
-      await new Promise<void>((resolve) => {
-        const timer = window.setTimeout(resolve, VISION_STOP_TIMEOUT_MS);
-        const onDone = (ev: MessageEvent<VisionWorkerOut>) => {
-          if (ev.data?.type === 'done') {
-            window.clearTimeout(timer);
-            worker.removeEventListener('message', onDone as EventListener);
-            resolve();
-          }
-        };
-        worker.addEventListener('message', onDone as EventListener);
-        try {
-          worker.postMessage({ type: 'flush' } satisfies VisionWorkerIn);
-        } catch {
-          window.clearTimeout(timer);
-          resolve();
-        }
+      let resolveFlush!: () => void;
+      const flushed = new Promise<void>((resolve) => {
+        resolveFlush = resolve;
       });
+      const timer = window.setTimeout(resolveFlush, VISION_STOP_TIMEOUT_MS);
+      const onDone = (ev: MessageEvent<VisionWorkerOut>) => {
+        if (ev.data?.type === 'done') {
+          window.clearTimeout(timer);
+          worker.removeEventListener('message', onDone as EventListener);
+          resolveFlush();
+        }
+      };
+      worker.addEventListener('message', onDone as EventListener);
+      try {
+        worker.postMessage({ type: 'flush' } satisfies VisionWorkerIn);
+      } catch {
+        window.clearTimeout(timer);
+        resolveFlush();
+      }
+      await flushed;
       worker.terminate();
       this.worker = null;
     }
@@ -231,17 +243,31 @@ export class VisionClient {
     void this.flushToServer();
   }
 
-  /** 批量落库（单批 ≤ 60 行）；失败则停止重试，行仍留在内存 */
-  private async flushToServer(): Promise<void> {
+  /** 批量落库（单批 ≤ 60 行）；串行执行，失败保留该批并停止后续重试 */
+  private flushToServer(): Promise<void> {
+    const run = this.flushChain.then(() => this.drainUnsent());
+    // 单次失败不得破坏后续 flush 链；错误在 drainUnsent 内部已降级处理
+    this.flushChain = run.catch(() => undefined);
+    return run;
+  }
+
+  private async drainUnsent(): Promise<void> {
     if (!this.persist || !this.sessionId || this.unsent.length === 0) return;
     this.lastFlushAt = Date.now();
     while (this.unsent.length > 0) {
-      const batch = this.unsent.splice(0, VISION_BATCH_ROWS);
-      const ok = await saveVisualFeatures(this.sessionId, batch);
+      const batch = this.unsent.slice(0, VISION_BATCH_ROWS);
+      let ok = false;
+      try {
+        ok = await saveVisualFeatures(this.sessionId, batch);
+      } catch {
+        ok = false;
+      }
       if (!ok) {
-        this.persist = false; // 服务端不可用：静默降级为纯内存
+        // 失败批次留在 unsent（不再重试），停止后续落库；否则会静默丢掉这一段特征
+        this.persist = false;
         return;
       }
+      this.unsent.splice(0, batch.length);
     }
   }
 }

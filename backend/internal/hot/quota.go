@@ -119,7 +119,7 @@ func (q *Quota) Refund(addr string, n int64) { q.Grant(addr, n) }
 // 保证同一账号的快照顺序与内存变更顺序一致。
 func (q *Quota) persist(addr string, a *account) {
 	bal := a.balance.Load()
-	err := q.w.SubmitAsync(func(tx *sql.Tx) error {
+	apply := func(tx *sql.Tx) error {
 		_, err := tx.Exec(
 			`INSERT INTO wallet_credits (wallet_address, balance, updated_at)
 			 VALUES ($1, $2, now())
@@ -127,17 +127,16 @@ func (q *Quota) persist(addr string, a *account) {
 			   balance = excluded.balance, updated_at = now()`,
 			addr, bal)
 		return err
-	})
-	if err != nil {
-		// 队列满/已关闭：回退同步写，绝不丢余额变更。
-		_ = q.database.WithWriteTx(context.Background(), func(tx *sql.Tx) error {
-			_, err := tx.Exec(
-				`INSERT INTO wallet_credits (wallet_address, balance, updated_at)
-				 VALUES ($1, $2, now())
-				 ON CONFLICT (wallet_address) DO UPDATE SET
-				   balance = excluded.balance, updated_at = now()`,
-				addr, bal)
-			return err
-		})
 	}
+	if err := q.w.SubmitAsync(apply); err == nil {
+		return
+	}
+	// 队列满：不能直接同步写——更早的余额快照还在队列里，直接写会被旧快照覆盖。
+	// Submit 走同一条 FIFO 队列并等待提交，保证同账号快照按内存变更顺序落盘。
+	if err := q.w.Submit(context.Background(), apply); err == nil {
+		return
+	}
+	// 走到这里只可能是 writer 已关闭（停机阶段）。此时 HTTP 已停止接收新请求，
+	// 队列也已 Drain，直接写是最后兜底。
+	_ = q.database.WithWriteTx(context.Background(), apply)
 }

@@ -93,6 +93,8 @@ export class VoiceService {
   // Web Speech 兜底
   private recognition: any = null;
   private listening = false;
+  /** ASR 代数：cancelAsr / realtime 接管后，在途 getUserMedia 不得再启动录音 */
+  private asrGeneration = 0;
 
   // StepFun ASR 录音
   private mediaRecorder: MediaRecorder | null = null;
@@ -189,6 +191,9 @@ export class VoiceService {
 
   /** 开始语音识别（主路径 StepFun ASR；兜底 Web Speech） */
   async startAsr(onPartial: (text: string) => void, onFinal: (text: string) => void): Promise<void> {
+    // 同一时刻只允许一条录音/识别链；realtime 接管时由 cancelAsr 作废
+    this.cancelAsr();
+    const generation = this.asrGeneration;
     this.asrOnPartial = onPartial;
     this.asrOnFinal = onFinal;
 
@@ -201,7 +206,13 @@ export class VoiceService {
     }
     // StepFun ASR：先录音，停止时一次性提交
     try {
-      this.mediaStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      if (generation !== this.asrGeneration) {
+        // await 期间 realtime 已接管/用户取消：迟到流必须立刻回收
+        stream.getTracks().forEach((t) => t.stop());
+        return;
+      }
+      this.mediaStream = stream;
       this.audioChunks = [];
       // 容器选择：优先 ogg/opus（StepFun 原生支持）；webm 时 format 置空由上游嗅探
       const candidates = ['audio/ogg;codecs=opus', 'audio/webm;codecs=opus', 'audio/webm'];
@@ -224,13 +235,57 @@ export class VoiceService {
     }
   }
 
+  /**
+   * 取消在途 ASR：停止录音/识别、回收 MediaStream，不提交音频。
+   * realtime 耳会话建好后必须调用，否则两路同时转写、麦克风常亮。
+   */
+  cancelAsr(): void {
+    this.asrGeneration += 1;
+    this.asrOnPartial = null;
+    this.asrOnFinal = null;
+    this.listening = false;
+    const recognition = this.recognition;
+    this.recognition = null;
+    if (recognition) {
+      try {
+        recognition.onresult = null;
+        recognition.onend = null;
+        recognition.abort?.();
+        recognition.stop?.();
+      } catch {
+        // 忽略
+      }
+    }
+    const recorder = this.mediaRecorder;
+    this.mediaRecorder = null;
+    this.audioChunks = [];
+    if (recorder) {
+      try {
+        recorder.ondataavailable = null;
+        // 保留 onstop：stopAsr 可能在 await onstop，取消时必须让它 resolve，
+        // 再由 stopAsr 内的代际检查丢弃这份音频。
+        if (recorder.state !== 'inactive') recorder.stop();
+      } catch {
+        // 忽略
+      }
+    }
+    this.mediaStream?.getTracks().forEach((t) => t.stop());
+    this.mediaStream = null;
+  }
+
   /** 停止语音识别；StepFun 路径在此提交音频并返回最终转写 */
   async stopAsr(): Promise<string> {
+    const generation = this.asrGeneration;
     if (this.inputMode === 'webspeech' && this.recognition) {
       this.recognition.stop();
       return '';
     }
-    if (this.inputMode !== 'stepfun-asr' || !this.mediaRecorder) return '';
+    if (this.inputMode !== 'stepfun-asr' || !this.mediaRecorder) {
+      // 没有可提交录音也必须让在途 getUserMedia 失效：否则用户点“停止”后
+      // 权限弹窗才允许，迟到流仍会启动一条 UI 已不认识的录音。
+      this.cancelAsr();
+      return '';
+    }
 
     const blob = await new Promise<Blob>((resolve) => {
       const recorder = this.mediaRecorder!;
@@ -241,6 +296,8 @@ export class VoiceService {
     this.mediaStream?.getTracks().forEach((t) => t.stop());
     this.mediaStream = null;
     this.mediaRecorder = null;
+    // stop 等待 onstop 期间被 realtime 接管/取消：不得再把半段音频提交上去
+    if (generation !== this.asrGeneration) return '';
 
     try {
       return await this.submitAsr(blob);
@@ -323,8 +380,11 @@ export class VoiceService {
     }
     if (this.outputMode !== 'stepfun-tts') return;
 
-    // barge-in：停止上一段
+    // barge-in：停止上一段。代数快照必须在 stopPlayback 之后拍：
+    // fetch 建流期间用户抢话会再次自增代数，迟到的音频不得再入队播放。
     this.stopPlayback();
+    const generation = this.speechChain;
+    let stale = false;
     try {
       this.audioCtx = this.audioCtx ?? new AudioContext();
       if (this.audioCtx.state === 'suspended') await this.audioCtx.resume();
@@ -343,6 +403,17 @@ export class VoiceService {
       });
       if (!res.ok || !res.body) throw new Error(`TTS 代理失败: ${res.status}`);
 
+      // 抢话/新播报已经顶替本条：丢弃整条流，不点亮说话态、不入队任何音频
+      if (this.speechChain !== generation) {
+        stale = true;
+        try {
+          await res.body.cancel();
+        } catch {
+          // 忽略
+        }
+        return;
+      }
+
       const reader = res.body.getReader();
       this.ttsReader = reader;
       this.setSpeaking(true);
@@ -352,6 +423,15 @@ export class VoiceService {
         while (true) {
           const { done, value } = await reader.read();
           if (done) break;
+          if (this.speechChain !== generation) {
+            stale = true;
+            try {
+              await reader.cancel();
+            } catch {
+              // 忽略
+            }
+            break;
+          }
           buffer += decoder.decode(value, { stream: true });
           const blocks = buffer.split('\n\n');
           buffer = blocks.pop() ?? '';
@@ -377,22 +457,27 @@ export class VoiceService {
         reader.releaseLock();
       }
     } catch (err) {
-      console.error('StepFun TTS 失败，降级浏览器语音/文字播报:', err);
-      this.setOutputMode(this.caps.hasSpeechSynthesis ? 'webspeech-tts' : 'text-only');
+      if (!stale) {
+        console.error('StepFun TTS 失败，降级浏览器语音/文字播报:', err);
+        this.setOutputMode(this.caps.hasSpeechSynthesis ? 'webspeech-tts' : 'text-only');
+      }
     } finally {
       // 等音频队列播完再置闲（barge-in 会立即清空队列 → 立即返回）；
-      // speak() 因此在「播完」而非「流读完」时 resolve，调度器据此串行化发言
-      await this.waitForQueueDrain();
-      this.setSpeaking(false);
+      // speak() 因此在「播完」而非「流读完」时 resolve，调度器据此串行化发言。
+      // 已被顶替的旧链不得等待/改动新链的播放态。
+      if (!stale) {
+        await this.waitForQueueDrain(generation);
+        if (this.speechChain === generation) this.setSpeaking(false);
+      }
     }
   }
 
 
-  /** 等待播放队列排空（100ms 轮询；barge-in 清空后立即返回） */
-  private waitForQueueDrain(): Promise<void> {
+  /** 等待播放队列排空（100ms 轮询；barge-in / 新播报顶替后立即返回） */
+  private waitForQueueDrain(generation: number): Promise<void> {
     return new Promise((resolve) => {
       const poll = () => {
-        if (this.audioQueue.length === 0) return resolve();
+        if (this.speechChain !== generation || this.audioQueue.length === 0) return resolve();
         setTimeout(poll, 100);
       };
       poll();
@@ -529,6 +614,7 @@ export class VoiceService {
 
   /** 释放资源 */
   dispose(): void {
+    this.cancelAsr();
     this.stopPlayback();
     if (this.recognition) {
       try {

@@ -121,6 +121,62 @@ func TestPayNotifyFlow(t *testing.T) {
 	}
 }
 
+// 回归：notify_id 已记录但状态迁移失败（进程崩溃/DB 抖动）→ 重投必须自愈。
+// 去重后直接回 success 会把订单永久留在 CREATED。
+func TestPayNotifyHealsRecordedButUnapplied(t *testing.T) {
+	privPEM, pubB64 := testKeys(t)
+	t.Setenv("ALIPAY_APP_ID", "2021000000000002")
+	t.Setenv("ALIPAY_PRIVATE_KEY", privPEM)
+	t.Setenv("ALIPAY_PUBLIC_KEY", pubB64)
+	srv, ts := newTestServer(t)
+
+	wallet := testWallet
+	const outTradeNo = "GM20260101HEAL01"
+	if _, err := srv.Store.CreateOrder(t.Context(), store.CreateOrderInput{
+		OutTradeNo: outTradeNo, SKU: "practice_5", Subject: "群面模拟 5 场",
+		TotalAmount: "9.90", WalletAddress: &wallet,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	// 模拟上次通知：notify_id 已落库，但 MarkPaid 之前失败。
+	if first, err := srv.Store.RecordNotifyEvent(t.Context(), "notify-heal-001", outTradeNo, nil, nil, map[string]string{}); err != nil || !first {
+		t.Fatalf("预置 notify 事件失败: first=%v err=%v", first, err)
+	}
+
+	params := map[string]string{
+		"app_id": "2021000000000002", "out_trade_no": outTradeNo,
+		"total_amount": "9.90", "trade_no": "2026010122001400009",
+		"trade_status": "TRADE_SUCCESS", "notify_id": "notify-heal-001",
+	}
+	var err error
+	params["sign"], err = pay.SignParams(params, privPEM, "RSA2")
+	if err != nil {
+		t.Fatal(err)
+	}
+	params["sign_type"] = "RSA2"
+
+	form := url.Values{}
+	for k, v := range params {
+		form.Set(k, v)
+	}
+	resp, err := http.Post(ts.URL+"/api/pay?action=notify", "application/x-www-form-urlencoded", strings.NewReader(form.Encode()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw, _ := io.ReadAll(resp.Body)
+	_ = resp.Body.Close()
+	if string(raw) != "success" {
+		t.Fatalf("重投通知 = %q, want success", raw)
+	}
+	order, _ := srv.Store.FindOrder(t.Context(), outTradeNo)
+	if order["status"] != "PAID" {
+		t.Fatalf("重投未自愈，订单状态 = %v", order["status"])
+	}
+	if bal := srv.Quota.Balance(wallet); bal != 5 {
+		t.Fatalf("重投未发货，额度 = %d", bal)
+	}
+}
+
 // 退款：admin 令牌门禁 + 网关确认 + 状态推进。
 func TestPayRefundFlow(t *testing.T) {
 	privPEM, pubB64 := testKeys(t)

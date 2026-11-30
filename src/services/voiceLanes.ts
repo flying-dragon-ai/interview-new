@@ -136,28 +136,21 @@ export class VoiceLanePool {
   }
 
   /**
-   * 把台词送到该音色的分路。未知音色、或分路已关闭，返回 false，调用方退回 TTS。
-   * 开播前取消其他分路，保证同一时刻只有一个说话人出声。
-   * 分路还在握手时先排队，open 后补发最后一句。
+   * 把台词送到该音色的分路。未知音色、分路未 open 或已关闭，返回 false，调用方立刻退回 TTS。
+   * 开播前取消所有分路（含同音色的上一条），保证同一连接同一时刻只有一个 response。
+   * 不再把台词排进 pending：连接失败时 pending 会被静默清空且调用方已拿到 true，失去 TTS 兜底。
    */
   speak(voiceId: string, text: string, opts: LaneSpeakOptions): boolean {
     if (this.disposed) return false;
     const line = text.trim();
     const lane = this.lanes.get(voiceId);
     if (!line || !lane) return false;
-    const state = lane.client.state;
-    if (state === 'closed' || state === 'error') return false;
-    for (const [id, other] of this.lanes) {
-      if (id === voiceId) continue;
+    if (lane.client.state !== 'open') return false;
+    for (const other of this.lanes.values()) {
       other.pending = null;
       other.client.stopAISpeech();
     }
     this.activeVoiceId = voiceId;
-    if (state !== 'open') {
-      lane.pending = { text: line, opts };
-      return true;
-    }
-    lane.pending = null;
     this.emit(lane, line, opts);
     return true;
   }
@@ -176,10 +169,10 @@ export class VoiceLanePool {
     if (lane) lane.pending = null;
   }
 
-  /** 有排队台词，或任一播放器仍在出声 */
+  /** 任一播放器真正在出声（pending 不算：回声参考只能认真实音频） */
   isPlaying(): boolean {
     for (const lane of this.lanes.values()) {
-      if (lane.pending || lane.client.isAIPlaying()) return true;
+      if (lane.client.isAIPlaying()) return true;
     }
     return false;
   }

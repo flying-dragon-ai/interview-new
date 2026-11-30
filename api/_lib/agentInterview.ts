@@ -49,6 +49,13 @@ const MAX_ROLES = 5;
 const ALLOWED_FORMATS = new Set(['lgd', 'panel']);
 const ALLOWED_DURATIONS = new Set([15, 25, 40]);
 
+/**
+ * 同一订单的交付单飞（单实例）。并发请求带同一 Payment-Proof 时，
+ * 只有第一个真正调 LLM，其余等待并回放同一份结果；否则会重复烧 token、
+ * 后写覆盖先写。跨实例的严格幂等仍由 result_json 回放兜底。
+ */
+const inflightDeliveries = new Map<string, Promise<Record<string, unknown>>>();
+
 interface InterviewRequest {
   job_title: string;
   company: string;
@@ -179,17 +186,17 @@ export async function handleAgentInterview(request: VercelRequest, response: Ver
     }
 
     const requestHash = hashRequest(input);
+    // 限流必须覆盖带凭证的请求：否则持一个已付 proof 可并发放大 LLM 调用（成本 DoS）
+    const limit = checkRateLimit(getClientIp(request));
+    if (!limit.allowed) {
+      return response
+        .status(429)
+        .json({ error: 'rate_limited', reason: limit.reason, retry_after_ms: limit.retryAfterMs });
+    }
     const proof = parsePaymentProof(headerValue(request, 'payment-proof'));
 
     // ---- 未带凭证：预下单 + 402 ----
     if (!proof) {
-      const limit = checkRateLimit(getClientIp(request));
-      if (!limit.allowed) {
-        return response
-          .status(429)
-          .json({ error: 'rate_limited', reason: limit.reason, retry_after_ms: limit.retryAfterMs });
-      }
-
       // 同一请求 30 分钟内复用未支付订单，避免智能体重试产生第二笔
       const reusable = await findReusableAgentOrder(pool, requestHash, 30);
       const outTradeNo = reusable?.out_trade_no ?? newAgentOutTradeNo();
@@ -245,7 +252,8 @@ export async function handleAgentInterview(request: VercelRequest, response: Ver
     }
 
     // 凭证必须对应「本次请求」的订单，防止拿便宜订单的凭证换贵资源
-    const order = await findOrderByOutTradeNo(pool, verified.outTradeNo);
+    // 跨网络 await 后必须重新取池：设置页可能已 resetPool，旧池已 end()
+    const order = await findOrderByOutTradeNo(getPool(), verified.outTradeNo);
     if (!order) {
       return response.status(402).json({ error: 'ORDER_NOT_FOUND', message: '凭证对应的订单不存在' });
     }
@@ -255,9 +263,16 @@ export async function handleAgentInterview(request: VercelRequest, response: Ver
         message: '该支付凭证不是为本次请求创建的订单，请重新下单',
       });
     }
+    if (order.status === 'REFUNDED' || order.status === 'PARTIAL_REFUNDED' || order.status === 'CLOSED') {
+      return response.status(409).json({
+        error: 'ORDER_NOT_DELIVERABLE',
+        message: '该订单已退款或关闭，不能继续交付内容',
+        status: order.status,
+      });
+    }
 
     // ---- 已交付过：直接回放，不重复烧 LLM ----
-    const cached = await findOrderResult(pool, verified.outTradeNo);
+    const cached = await findOrderResult(getPool(), verified.outTradeNo);
     if (cached) {
       return response.status(200).json({
         service: agentConfig.goodsName,
@@ -269,33 +284,71 @@ export async function handleAgentInterview(request: VercelRequest, response: Ver
       });
     }
 
-    // ---- 首次交付：跑模拟 ----
-    await markPaidIdempotent(pool, {
-      outTradeNo: verified.outTradeNo,
-      tradeNo: verified.tradeNo,
-      appId: alipay.appId,
-      rawParams: { source: 'machine_pay', amount: verified.amount },
-    });
-
-    const raw = await callDeepSeek(buildPrompt(input), 0.7, 'analyze');
-    const result = safeJsonParse<Record<string, unknown>>(raw);
-    if (!result) {
-      return response.status(502).json({
-        error: 'GENERATION_FAILED',
-        message: '模型返回内容不是合法 JSON，请重试（本次已支付，重试不会重复扣费）',
-      });
+    // ---- 首次交付：同一订单单飞，避免并发重复生成 ----
+    const existing = inflightDeliveries.get(verified.outTradeNo);
+    if (existing) {
+      try {
+        const result = await existing;
+        return response.status(200).json({
+          service: agentConfig.goodsName,
+          out_trade_no: verified.outTradeNo,
+          trade_no: verified.tradeNo,
+          amount: agentConfig.price,
+          cached: true,
+          result,
+        });
+      } catch {
+        return response.status(502).json({
+          error: 'GENERATION_FAILED',
+          message: '同一订单的内容生成失败，请重试（本次已支付，重试不会重复扣费）',
+        });
+      }
     }
 
-    await saveOrderResult(pool, verified.outTradeNo, result);
-
-    return response.status(200).json({
-      service: agentConfig.goodsName,
-      out_trade_no: verified.outTradeNo,
-      trade_no: verified.tradeNo,
-      amount: agentConfig.price,
-      cached: false,
-      result,
+    // 先同步登记在途 Promise，再做任何 await：否则两个请求都可能通过上面的
+    // get() 检查，随后各自调用 LLM（检查与 set 之间不能有 await）。
+    let resolveDelivery!: (value: Record<string, unknown>) => void;
+    let rejectDelivery!: (reason?: unknown) => void;
+    const flight = new Promise<Record<string, unknown>>((resolve, reject) => {
+      resolveDelivery = resolve;
+      rejectDelivery = reject;
     });
+    flight.catch(() => undefined); // 没有跟随者时避免 unhandledRejection
+    inflightDeliveries.set(verified.outTradeNo, flight);
+
+    try {
+      await markPaidIdempotent(getPool(), {
+        outTradeNo: verified.outTradeNo,
+        tradeNo: verified.tradeNo,
+        appId: alipay.appId,
+        rawParams: { source: 'machine_pay', amount: verified.amount },
+      });
+
+      const raw = await callDeepSeek(buildPrompt(input), 0.7, 'analyze');
+      const result = safeJsonParse<Record<string, unknown>>(raw);
+      if (!result) throw new Error('GENERATION_FAILED');
+      await saveOrderResult(getPool(), verified.outTradeNo, result);
+      resolveDelivery(result);
+      return response.status(200).json({
+        service: agentConfig.goodsName,
+        out_trade_no: verified.outTradeNo,
+        trade_no: verified.tradeNo,
+        amount: agentConfig.price,
+        cached: false,
+        result,
+      });
+    } catch (error) {
+      rejectDelivery(error);
+      if (error instanceof Error && error.message === 'GENERATION_FAILED') {
+        return response.status(502).json({
+          error: 'GENERATION_FAILED',
+          message: '模型返回内容不是合法 JSON，请重试（本次已支付，重试不会重复扣费）',
+        });
+      }
+      throw error;
+    } finally {
+      inflightDeliveries.delete(verified.outTradeNo);
+    }
   } catch (error) {
     console.error('/api/agent/interview error:', error);
     return response.status(500).json({ error: error instanceof Error ? error.message : String(error) });

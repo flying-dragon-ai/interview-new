@@ -105,4 +105,33 @@ test('App：报告生成竞态守卫（旧请求晚归不得覆盖新报告）',
   assert.ok(/const runId = \(finishRunRef\.current \+= 1\);/.test(app), 'finishSimulation 未登记 runId');
   assert.ok(/if \(finishRunRef\.current === runId\) setReport\(generated\)/.test(app), 'setReport 未比对 runId');
   assert.ok(/restart[\s\S]{0,120}finishRunRef\.current \+= 1/.test(app), 'restart 未使在途请求失效');
+  assert.ok(
+    /if \(finishRunRef\.current === runId\) setIsLoadingFeedback\(false\)/.test(app),
+    '旧报告晚归会提前结束新会话的 loading 态'
+  );
+});
+
+test('App：设备检测的 consent 必须写回（否则转写/事件/报告全不落库）', () => {
+  const app = read('src/App.tsx');
+  assert.ok(/setConsent\(result\.consentSaveTranscript\)/.test(app), 'enterRoom 丢失了 consent 写回');
+});
+
+test('App：取消进房后迟到的 createSession 不得把导航切进空房间', () => {
+  const app = read('src/App.tsx');
+  assert.ok(/enterRunRef/.test(app), '缺少进房生命周期 token');
+  assert.ok(/enterRunRef\.current !== run/.test(app), '未校验 createSession 返回时的生命周期');
+  assert.ok(/deleteSession\(session\.id\)/.test(app), '孤儿会话未清理');
+  assert.ok(/restart[\s\S]{0,160}enterRunRef\.current \+= 1/.test(app), 'restart 未作废在途进房请求');
+});
+
+test('RoomStage / InterviewRoom：realtime 接管后退出录音态；打断与语音输入按钮分离', () => {
+  const stage = read('src/components/RoomStage.tsx');
+  const room = read('src/components/InterviewRoom.tsx');
+  assert.ok(
+    /snapshot\.realtimeStatus !== 'active'[\s\S]{0,200}setListening\(false\)/.test(stage),
+    'realtime 激活后 UI 仍停在录音态'
+  );
+  assert.ok(/onVoiceInput/.test(room), '语音输入按钮未与打断按钮分离');
+  assert.ok(/onClick=\{onVoiceInput\}/.test(room), '语音输入按钮仍复用 onBargeIn');
+  assert.ok(/onTyping\?\.\(\)/.test(room), '文字输入未上报用户活动');
 });

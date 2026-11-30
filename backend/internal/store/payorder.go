@@ -78,7 +78,7 @@ type CreateOrderInput struct {
 func (s *Store) CreateOrder(ctx context.Context, in CreateOrderInput) (map[string]any, error) {
 	var row map[string]any
 	err := s.W.Submit(ctx, func(tx *sql.Tx) error {
-		rows, err := tx.QueryContext(ctx,
+		rows, err := tx.Query(
 			`INSERT INTO pay_orders (out_trade_no, sku, subject, total_amount, wallet_address, session_id, request_hash)
 			 VALUES ($1, $2, $3, $4::numeric, $5, $6, $7) RETURNING *`,
 			in.OutTradeNo, in.SKU, in.Subject, in.TotalAmount, in.WalletAddress, in.SessionID, in.RequestHash)
@@ -138,7 +138,7 @@ func (s *Store) ListOrdersByWallet(ctx context.Context, wallet string, limit int
 func (s *Store) RecordNotifyEvent(ctx context.Context, notifyID, outTradeNo string, tradeNo, tradeStatus *string, rawParams map[string]string) (bool, error) {
 	first := false
 	err := s.W.Submit(ctx, func(tx *sql.Tx) error {
-		res, err := tx.ExecContext(ctx,
+		res, err := tx.Exec(
 			`INSERT INTO pay_notify_events (notify_id, out_trade_no, trade_no, trade_status, raw_params)
 			 VALUES ($1, $2, $3, $4, $5::jsonb) ON CONFLICT (notify_id) DO NOTHING`,
 			notifyID, outTradeNo, tradeNo, tradeStatus, JSONOf(rawParams))
@@ -166,15 +166,17 @@ type PaidInput struct {
 	RawParams   any
 }
 
-// MarkPaidIdempotent 条件更新保证幂等：已 PAID 不再改动，返回 false。
+// MarkPaidIdempotent 条件更新保证幂等：已支付/已退款不再改动，返回 false。
+// 退款后支付宝可能补发不含 refund_fee 的 TRADE_SUCCESS；若只排除 PAID，
+// 会把 REFUNDED/PARTIAL_REFUNDED 翻回 PAID 并重复发货。CLOSED 仍允许迁移：用户确实付了钱。
 func (s *Store) MarkPaidIdempotent(ctx context.Context, in PaidInput) (bool, error) {
 	changed := false
 	err := s.W.Submit(ctx, func(tx *sql.Tx) error {
-		res, err := tx.ExecContext(ctx,
+		res, err := tx.Exec(
 			`UPDATE pay_orders
 			    SET status = 'PAID', trade_no = $2, app_id = $3, seller_id = $4, buyer_id = $5, buyer_open_id = $6,
 			        paid_at = now(), updated_at = now(), raw_notify = $7::jsonb
-			  WHERE out_trade_no = $1 AND status <> 'PAID'`,
+			  WHERE out_trade_no = $1 AND status NOT IN ('PAID','REFUNDED','PARTIAL_REFUNDED')`,
 			in.OutTradeNo, in.TradeNo, in.AppID, in.SellerID, in.BuyerID, in.BuyerOpenID, JSONOf(in.RawParams))
 		if err != nil {
 			return err
@@ -197,7 +199,7 @@ func (s *Store) RecordTradeStatus(ctx context.Context, outTradeNo, tradeStatus s
 		next = "CLOSED"
 	}
 	return s.W.Submit(ctx, func(tx *sql.Tx) error {
-		_, err := tx.ExecContext(ctx,
+		_, err := tx.Exec(
 			`UPDATE pay_orders
 			    SET status = CASE WHEN status IN ('PAID','REFUNDED','PARTIAL_REFUNDED') THEN status ELSE $2 END,
 			        closed_at = CASE WHEN $3 THEN now() ELSE closed_at END,
@@ -217,7 +219,7 @@ func (s *Store) ApplyRefund(ctx context.Context, outTradeNo, refundAmount string
 	var row map[string]any
 	err := s.W.Submit(ctx, func(tx *sql.Tx) error {
 		var total, refunded string
-		if err := tx.QueryRowContext(ctx,
+		if err := tx.QueryRow(
 			`SELECT total_amount::text, refunded_amount::text FROM pay_orders WHERE out_trade_no = $1`,
 			outTradeNo).Scan(&total, &refunded); err != nil {
 			if err == sql.ErrNoRows {
@@ -231,11 +233,14 @@ func (s *Store) ApplyRefund(ctx context.Context, outTradeNo, refundAmount string
 			return fmt.Errorf("订单金额损坏")
 		}
 		newRef := refC + add
+		if newRef > totalC {
+			return fmt.Errorf("退款金额超过订单剩余可退金额")
+		}
 		status := "PARTIAL_REFUNDED"
 		if newRef >= totalC {
 			status = "REFUNDED"
 		}
-		rows, err := tx.QueryContext(ctx,
+		rows, err := tx.Query(
 			`UPDATE pay_orders SET refunded_amount = $2::numeric, status = $3, updated_at = now()
 			  WHERE out_trade_no = $1 RETURNING *`, outTradeNo, amountOf(newRef), status)
 		if err != nil {
@@ -287,7 +292,7 @@ func (s *Store) FindOrderResult(ctx context.Context, outTradeNo string) (any, er
 // SaveOrderResult 保存已交付结果。
 func (s *Store) SaveOrderResult(ctx context.Context, outTradeNo string, result any) error {
 	return s.W.Submit(ctx, func(tx *sql.Tx) error {
-		_, err := tx.ExecContext(ctx,
+		_, err := tx.Exec(
 			`UPDATE pay_orders SET result_json = $2::jsonb, updated_at = now() WHERE out_trade_no = $1`,
 			outTradeNo, JSONOf(result))
 		return err

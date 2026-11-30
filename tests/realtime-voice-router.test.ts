@@ -194,17 +194,19 @@ test('耳会话只听，嘴会话按解析后的音色去重，复刻 ID 原样�
   h.router.dispose();
 });
 
-test('嘴会话尚未 open 时台词排队，open 后冲刷', async () => {
+test('嘴会话尚未 open：返回 false 走 TTS，不把台词塞进会被静默清空的 pending', async () => {
   const h = await connectRouter([{ roleId: 'ib_analyst', voice: card('ib_analyst').voice }]);
   h.router.start();
   // start 顺序固定：先耳，再嘴。session.update 要等 open 才发出，所以这里按下标取嘴。
   assert.equal(h.sockets.length, 2);
   const mouth = h.sockets[1];
-  assert.equal(h.router.speak('ib_analyst', '请先自我介绍'), true);
-  assert.equal(h.router.isAIPlaying(), true, '排队中的台词也应挡住下一位');
+  assert.equal(h.router.speak('ib_analyst', '请先自我介绍'), false, '未 open 必须让调用方降级 TTS');
+  assert.equal(h.router.isAIPlaying(), false, '未 open 的 pending 不算在播');
   assert.equal(mouth.sent.length, 0);
+
   mouth.open();
   assert.equal(sessionUpdate(mouth)?.session.voice, 'elegantgentle-female');
+  assert.equal(h.router.speak('ib_analyst', '请先自我介绍'), true, 'open 后应正常走嘴分路');
   const sent = mouth.sentJson().filter((m) => m.type === 'conversation.item.create');
   assert.equal(sent.length, 1);
   assert.ok(JSON.stringify(sent[0]).includes('自我介绍'));

@@ -287,8 +287,20 @@ export default async function handler(request: VercelRequest, response: VercelRe
         out_request_no: outRequestNo,
       });
 
-      if (remote.code === '10000') {
-        await applyRefund(pool, outTradeNo, requested);
+      if (remote.code === '10000' && String(remote.fund_change ?? 'Y') !== 'N') {
+        // fund_change=N：支付宝按 out_request_no 判定该退款已成功处理，本次没有资金变动。
+        // 重试/并发重放不能再累加 refunded_amount，否则实际只退一次、本地记两次。
+        // 网关调用可能跨 resetPool：重新取当前池，避免用已 end() 的旧池写退款
+        const updated = await applyRefund(getPool(), outTradeNo, requested);
+        if (!updated) {
+          console.error('[pay] 网关退款成功但本地累计金额冲突（并发退款/超额）:', outTradeNo, requested);
+          return response.status(409).json({
+            error: 'REFUND_STATE_CONFLICT',
+            message: '支付宝已受理退款，但本地订单剩余可退金额不足，需人工核对退款流水',
+            out_trade_no: outTradeNo,
+            refund_amount: requested,
+          });
+        }
       }
 
       return response.status(remote.code === '10000' ? 200 : 502).json({ remote, refund_amount: requested });
@@ -394,8 +406,10 @@ async function handleNotify(request: VercelRequest, response: VercelResponse) {
     rawParams: params,
   });
   if (!firstTime) {
-    // 重复通知：已经处理过，直接回 success 让支付宝停止重试
-    return response.status(200).setHeader('Content-Type', 'text/plain; charset=utf-8').send('success');
+    // 重复通知也必须继续走一次幂等状态迁移：
+    // 上一次可能已写入 notify_id，但在 markPaid/recordTradeStatus 前失败。
+    // 这里直接回 success 会让订单永久停在 CREATED（支付宝不再重试）。
+    console.warn('[alipay notify] duplicate notify_id, re-run idempotent transition:', notifyId);
   }
 
   // 4. 状态迁移

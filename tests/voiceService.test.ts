@@ -225,6 +225,46 @@ test('TC-04: barge-in —— 用户抢话时同步停止播报（≤300ms）', a
   await speakPromise; // reader.cancel 使流正常结束，promise 不悬挂
 });
 
+test('TC-04: barge-in 发生在 TTS 建流阶段 → 迟到的流不得开始播放', async () => {
+  let resolveFetchStarted!: () => void;
+  const fetchStarted = new Promise<void>((resolve) => {
+    resolveFetchStarted = resolve;
+  });
+  let resolveFetchResponse!: (res: Response) => void;
+  const fetchResponse = new Promise<Response>((resolve) => {
+    resolveFetchResponse = resolve;
+  });
+  globalThis.fetch = (() => {
+    resolveFetchStarted();
+    return fetchResponse;
+  }) as unknown as typeof fetch;
+
+  const voice = new VoiceService({ outputMode: 'stepfun-tts' });
+  const speakPromise = voice.speak('这句台词应该被抢话取消', { voiceId: 'zhengpaiqingnian' });
+  await fetchStarted;
+
+  // 用户抢话时 fetch 还没返回，ttsReader 尚不存在
+  voice.bargeIn();
+  const pcm = Buffer.alloc(4800).toString('base64');
+  resolveFetchResponse(
+    new Response(
+      new ReadableStream({
+        start(controller) {
+          controller.enqueue(
+            new TextEncoder().encode(`event: delta\ndata: {"audio":"${pcm}"}\n\n`)
+          );
+          controller.close();
+        },
+      }),
+      { status: 200 }
+    )
+  );
+
+  await speakPromise;
+  assert.equal(MockAudioContext.sources.length, 0, '抢话后迟到的 TTS 流仍入队播放');
+  assert.equal(voice.isSpeaking(), false, '抢话后说话态应保持关闭');
+});
+
 test('TC-12: TTS 失败自动降级文字播报（不阻断群面）', async () => {
   globalThis.fetch = (async () => new Response('{}', { status: 503 })) as any;
   const voice = new VoiceService({ outputMode: 'stepfun-tts' });
@@ -235,6 +275,33 @@ test('TC-12: TTS 失败自动降级文字播报（不阻断群面）', async () 
 });
 
 // ---------- TC-13：ASR SSE 流式 ----------
+
+test('cancelAsr：迟到的 getUserMedia 轨道被回收，不启动录音（realtime 接管）', async () => {
+  let resolvePermission!: (stream: MediaStream) => void;
+  const permission = new Promise<MediaStream>((resolve) => {
+    resolvePermission = resolve;
+  });
+  let stopped = 0;
+  const stream = {
+    getTracks: () => [{ stop: () => { stopped += 1; } }],
+  } as unknown as MediaStream;
+  Object.defineProperty(globalThis.navigator, 'mediaDevices', {
+    configurable: true,
+    value: { getUserMedia: () => permission },
+  });
+
+  const voice = new VoiceService({ inputMode: 'stepfun-asr' });
+  const startPromise = voice.startAsr(
+    () => {},
+    () => {}
+  );
+  voice.cancelAsr(); // 等价于 realtime 耳会话建好后 controller 的取消动作
+  resolvePermission(stream);
+  await startPromise;
+
+  assert.equal(stopped, 1, '迟到流的轨道未被回收');
+  assert.equal(MockMediaRecorder.instances.length, 0, '取消后仍启动了录音');
+});
 
 test('TC-13/G.2: ASR 录音提交 → SSE 增量 + 最终转写', async () => {
   globalThis.fetch = (async (url: string) => {

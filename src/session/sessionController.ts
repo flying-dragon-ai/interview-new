@@ -227,9 +227,13 @@ export class SessionController {
   async finishSession(): Promise<void> {
     if (this.finished || this.disposed) return;
     this.finished = true;
+    // 让所有在途 LLM 回合失效：结束后不得再落台词/播报，也不得混进报告
+    this.turnEpoch += 1;
     this.clearScheduledTurn();
     const visualRows = await this.stopVision();
     await this.saves.flush();
+    // await 期间用户可能已退出房间：已放弃的会话不得再把导航劫持回报告页
+    if (this.disposed) return;
     this.deps.onFinish(this.snap.messages, this.snap.events, this.sessionStartAt, visualRows);
   }
 
@@ -244,8 +248,8 @@ export class SessionController {
     try {
       const spoken = await this.requestReply(card, speakerKind);
       stale = epoch !== this.turnEpoch;
-      if (stale || this.disposed) {
-        console.log('[session] AI 回合被用户打断，丢弃本次台词');
+      if (stale || this.disposed || this.finished) {
+        console.log('[session] AI 回合已过期（打断/换阶段/结束），丢弃本次台词');
         return;
       }
       this.commitAiUtterance(card, speakerKind, phaseAtStart, spoken);
@@ -307,6 +311,10 @@ export class SessionController {
     const interruptedCharId = this.snap.speakingCharId ?? this.snap.activeCharId;
     const hadScheduled = Boolean(this.scheduled);
     const isBargeIn = Boolean(interruptedCharId) || this.snap.isGenerating || hadScheduled;
+    // 用户已开口 = 对「点名」作出回应：立刻取消未回应计时，否则 5s/15s 后
+    // takeOverSilentUser 会在用户还在回答时派 AI 抢话。
+    this.turn = { ...this.turn, userCalledAt: null, userMissedTurns: 0 };
+    this.store.set({ awaitingUser: false });
     this.voice?.bargeIn();
     this.stopRealtimeSpeech();
     this.closeSpeakWindow();
@@ -327,6 +335,13 @@ export class SessionController {
 
   setUserSpeaking(speaking: boolean): void {
     this.store.set({ userSpeaking: speaking });
+  }
+
+  /** 文字输入中的「用户仍在回应」信号：取消未回应计时，避免 AI 在打字时抢话 */
+  noteUserActivity(): void {
+    if (this.finished || this.disposed || this.turn.userCalledAt === null) return;
+    this.turn = { ...this.turn, userCalledAt: null, userMissedTurns: 0 };
+    this.store.set({ awaitingUser: true });
   }
 
   // ---------- Realtime ----------
@@ -359,6 +374,9 @@ export class SessionController {
   async startUserAsr(onPartial: (text: string) => void, onFinal: (text: string) => void): Promise<void> {
     if (!this.voice || this.isRealtimeActive()) return;
     await this.voice.startAsr(onPartial, onFinal);
+    // getUserMedia 是异步的：期间耳会话可能已建好，必须立刻取消这条 ASR，
+    // 否则 realtime 与按键 ASR 会同时转写、麦克风常亮。
+    if (this.isRealtimeActive()) this.voice.cancelAsr();
   }
 
   async stopUserAsr(): Promise<string> {
@@ -585,6 +603,8 @@ export class SessionController {
   private onStageEnter(phaseId: PhaseId): void {
     if (this.finished || this.stageEnterAnnounced.has(phaseId)) return;
     this.stageEnterAnnounced.add(phaseId);
+    // 换阶段 = 旧阶段的在途台词全部作废，避免跳过后旧回合又插进新阶段
+    this.turnEpoch += 1;
     const prev = this.lastAnnouncedPhase;
     this.lastAnnouncedPhase = phaseId;
     this.announceStage(prev ?? 'OPEN', phaseId);
@@ -637,6 +657,8 @@ export class SessionController {
   }
 
   private takeOverSilentUser(now: number): boolean {
+    // 用户正在说话（VAD 已确认）时绝不能判“未回应”
+    if (this.snap.userSpeaking) return false;
     const noRespGraceMs = this.format === 'panel' ? PANEL_NO_RESPONSE_MS : INTERRUPT_RULES.userCalledMs;
     const noResp = evaluateUserCalledNoResponse(this.deps.roles, this.turn, now, noRespGraceMs);
     if (noResp.type !== 'interrupt') return false;
@@ -776,6 +798,7 @@ export class SessionController {
     if (this.format === 'lgd' && speakerKind === 'candidate' && phase.id === 'FREE_DISCUSSION' && this.shouldAdvanceByKeyword(content)) {
       const res = advancePhaseByKeyword(this.phaseRef, Date.now(), this.format, this.phaseConfig, this.sessionStartAt);
       if (!res.changed) return;
+      this.turnEpoch += 1;
       this.phaseRef = res.state;
       this.store.set({ phase: res.state });
       this.pushEvents(res.events);
@@ -785,6 +808,9 @@ export class SessionController {
   private async playAiLine(card: RoleCard, spoken: SpokenReply): Promise<void> {
     const voicedByMouth = this.router?.speak(card.id, spoken.content, spoken.result.stepfun_tts_instruction) ?? false;
     if (voicedByMouth || (!this.router && this.isRealtimeVoiceActive() && this.realtime)) {
+      // 嘴分路与 VoiceService 是两个音频引擎：阶段引导语/提醒仍在 TTS 上时必须先停，
+      // 否则同一主持音色会双声道齐播。
+      this.voice?.bargeIn();
       this.markRealtimeSpeaking(card.id);
       if (!voicedByMouth) this.realtime?.speak(spoken.content);
       this.armPlaybackFallback(card.id, spoken.content);
@@ -809,9 +835,12 @@ export class SessionController {
 
   private endAiTurn(cardId: string, speakerKind: SpeakerKind, stale: boolean): void {
     this.generating.delete(cardId);
-    this.store.set({ activeCharId: null, isGenerating: false, streamingText: '' });
-    if (this.disposed) return;
-    if (!stale && this.format === 'panel' && speakerKind === 'interviewer' && !this.finished) {
+    // 只有最后一个在途回合结束时才能清“生成中”；否则旧回合会抹掉新回合的状态
+    if (this.generating.size === 0) {
+      this.store.set({ activeCharId: null, isGenerating: false, streamingText: '' });
+    }
+    if (this.disposed || this.finished) return;
+    if (!stale && this.format === 'panel' && speakerKind === 'interviewer') {
       this.handMicToUser();
       return;
     }
@@ -841,7 +870,7 @@ export class SessionController {
 
   private noteUserSpoke(text: string, sentAt: number, source: 'text' | 'realtime'): void {
     this.store.set(source === 'realtime' ? { awaitingUser: false, userSpeaking: false } : { awaitingUser: false });
-    this.turn = registerSpeak(this.turn, 'user', sentAt);
+    this.turn = { ...registerSpeak(this.turn, 'user', sentAt), userCalledAt: null };
     this.grantSpeakWindow('user', sentAt + estimateSpeechMs(text));
     if (this.format === 'panel' && currentPhase(this.phaseRef, this.format, this.phaseConfig).id === 'SELF_INTRO') {
       this.openingUserSpeechAt = sentAt;
@@ -905,6 +934,9 @@ export class SessionController {
     }
     this.router = router;
     this.realtime = router.ear;
+    // 耳会话接管麦克风：作废在途按键 ASR，避免双份转写/录音常亮
+    this.voice?.cancelAsr();
+    this.store.set({ userSpeaking: false });
     router.ear.setMuted(!this.snap.micOn);
     router.start();
     this.store.set({ realtimeStatus: 'active' });

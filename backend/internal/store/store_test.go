@@ -285,7 +285,10 @@ func TestReportLatestAndReplace(t *testing.T) {
 
 // 回归：金额一律定点字符串 + 整数分运算，禁止浮点比较。
 func TestMoneyFixedPoint(t *testing.T) {
-	cases := []struct{ amount string; cents int64 }{
+	cases := []struct {
+		amount string
+		cents  int64
+	}{
 		{"0.01", 1},
 		{"9.90", 990},
 		{"19.90", 1990},
@@ -388,6 +391,43 @@ func TestMarkPaidIdempotent(t *testing.T) {
 	}
 }
 
+// 回归：退款后迟到的 TRADE_SUCCESS 不得把 REFUNDED/PARTIAL_REFUNDED 翻回 PAID。
+func TestMarkPaidIdempotentDoesNotReviveRefunded(t *testing.T) {
+	s := newStore(t)
+	ctx := context.Background()
+
+	if _, err := s.CreateOrder(ctx, CreateOrderInput{
+		OutTradeNo: "GM-IDEM-REF", SKU: "practice_5", Subject: "练习 5 场", TotalAmount: "9.90",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.MarkPaidIdempotent(ctx, PaidInput{
+		OutTradeNo: "GM-IDEM-REF", TradeNo: "T1", AppID: "app", RawParams: map[string]any{},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.ApplyRefund(ctx, "GM-IDEM-REF", "9.90"); err != nil {
+		t.Fatal(err)
+	}
+
+	changed, err := s.MarkPaidIdempotent(ctx, PaidInput{
+		OutTradeNo: "GM-IDEM-REF", TradeNo: "T1", AppID: "app", RawParams: map[string]any{},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if changed {
+		t.Fatal("已退款订单不得再次迁移到 PAID（会重复发货）")
+	}
+	order, err := s.FindOrder(ctx, "GM-IDEM-REF")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if order["status"] != "REFUNDED" {
+		t.Fatalf("订单状态应保持 REFUNDED，实际 %v", order["status"])
+	}
+}
+
 // 回归：notify_id 去重（支付宝同一通知会重投多次）。
 func TestRecordNotifyEventDedupe(t *testing.T) {
 	s := newStore(t)
@@ -442,6 +482,18 @@ func TestApplyRefund(t *testing.T) {
 	}
 	if row["status"] != "REFUNDED" {
 		t.Fatalf("全额退款后状态应为 REFUNDED，实际 %v", row["status"])
+	}
+
+	// 已全额退款后再退 → 必须拒绝，累计金额不得超订单金额
+	if _, err := s.ApplyRefund(ctx, "GM-REF-1", "0.01"); err == nil {
+		t.Fatal("超额退款必须返回错误")
+	}
+	order, err := s.FindOrder(ctx, "GM-REF-1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if order["refunded_amount"] != "9.90" || order["status"] != "REFUNDED" {
+		t.Fatalf("超额退款污染了订单: %v %v", order["refunded_amount"], order["status"])
 	}
 }
 

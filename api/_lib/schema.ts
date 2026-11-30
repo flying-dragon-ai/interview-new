@@ -78,6 +78,10 @@ export async function deleteSessionCascade(pool: Pool, sessionId: number): Promi
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
+    // 先锁父行：并发写入（events / visual_features 的 FK KEY SHARE）会被串行化。
+    // 否则子表 DELETE 完成后、sessions DELETE 之前插入的新行会让整个级联事务
+    // 以 23503（FK 冲突）回滚，隐私删除返回 500。
+    await client.query('SELECT id FROM sessions WHERE id = $1 FOR UPDATE', [sessionId]);
     for (const table of tables) {
       const sp = `del_${table}`;
       await client.query(`SAVEPOINT ${sp}`);

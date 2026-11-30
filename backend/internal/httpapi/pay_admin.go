@@ -79,7 +79,9 @@ func (s *Server) handlePayRefund(w http.ResponseWriter, r *http.Request, cfg *pa
 		return
 	}
 	ok = toString(remote["code"]) == "10000"
-	if ok {
+	if ok && toString(remote["fund_change"]) != "N" {
+		// fund_change=N：支付宝按 out_request_no 判定退款已处理，本次无资金变动；
+		// 重试/并发重放不得再次累加 refunded_amount。
 		if _, err := s.Store.ApplyRefund(r.Context(), outTradeNo, requested); err != nil {
 			httpx.Err(w, 500, err.Error())
 			return

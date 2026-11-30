@@ -1,4 +1,4 @@
-import { test } from 'node:test';
+import { test, mock } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   RealtimeClient,
@@ -35,9 +35,11 @@ class MockWs implements WsLike {
     this.readyState = 3;
   }
   // 测试驱动
-  open(): void {
+  /** confirm=true 模拟上游 session.created；代理先 101 后 429 时用 confirm=false */
+  open(confirm = true): void {
     this.readyState = 1;
     this.onopen?.();
+    if (confirm) this.emit({ type: 'session.created', session: {} });
   }
   emit(obj: Record<string, unknown>): void {
     this.onmessage?.({ data: JSON.stringify(obj) });
@@ -249,6 +251,52 @@ test('断线重连：非主动断线 → 退避重连成功；连续失败耗尽
   assert.ok(h2.events.log.includes('close'));
   h2.client.dispose();
 });
+test('stop→start：旧 socket 迟到的 close/message 不得影响新连接', async () => {
+  mock.timers.enable({ apis: ['setTimeout'] });
+  try {
+    const h = await makeClient({ reconnectDelaysMs: [10] });
+    h.client.start();
+    h.sockets[0].open();
+
+    // 主动停 → 立刻重启：两个 socket 短暂并存，旧 socket 的事件必须被忽略
+    h.client.stop();
+    h.client.start();
+    assert.equal(h.sockets.length, 2, 'restart 应创建新连接');
+    h.sockets[1].open();
+    assert.equal(h.client.state, 'open');
+
+    h.sockets[0].drop(); // 旧连接迟到的 close
+    h.sockets[0].emit({
+      type: 'conversation.item.input_audio_transcription.completed',
+      transcript: '旧连接幽灵转写',
+    }); // 旧连接迟到的 message
+    mock.timers.tick(30); // 超过 reconnectDelaysMs[0]
+
+    assert.equal(h.client.state, 'open', '旧 close 把新连接状态改掉了');
+    assert.equal(h.sockets.length, 2, '旧 close 触发了重复重连');
+    assert.ok(!h.events.log.includes('transcript:旧连接幽灵转写:true'), '旧连接消息泄漏进当前会话');
+    h.client.dispose();
+  } finally {
+    mock.timers.reset();
+  }
+});
+
+test('代理先 101 后上游 429：onopen 不得清零退避，有限次后必须降级', async () => {
+  const h = await makeClient({ initialRetryMs: 1, reconnectDelaysMs: [10] });
+  h.client.start();
+  // 代理先给浏览器 101（open），但上游握手失败 → 没有 session.created
+  h.sockets[0].open(false);
+  h.sockets[0].drop();
+  await sleep(5);
+  assert.equal(h.sockets.length, 2, '应快速重试一次');
+  h.sockets[1].open(false);
+  h.sockets[1].drop();
+  await sleep(5);
+  assert.equal(h.client.state, 'error', '101 后 429 的循环必须在有限次内降级');
+  assert.ok(h.events.log.includes('close'), '未触发 onClose，控制器不会退回按键说话');
+  h.client.dispose();
+});
+
 test('初始建连即失败（生产无 WS 端点）：快速重试一次后直接降级，不拖常规退避', async () => {
   const h = await makeClient({ initialRetryMs: 1 });
   h.client.start();

@@ -89,25 +89,27 @@ ALTER TABLE pay_orders ADD COLUMN IF NOT EXISTS result_json  JSONB;
 CREATE INDEX IF NOT EXISTS idx_pay_orders_request ON pay_orders(request_hash, created_at DESC);
 `;
 
-let schemaReady: Promise<void> | null = null;
+let schemaReadyByPool = new WeakMap<Pool, Promise<void>>();
 
-/** 幂等建表；失败不缓存，下次请求重试 */
+/** 幂等建表；按 Pool 实例缓存（resetPool 换库后新池必须重新建表），失败不缓存，下次请求重试 */
 export function ensurePaySchema(pool: Pool): Promise<void> {
-  if (!schemaReady) {
-    schemaReady = pool
+  let ready = schemaReadyByPool.get(pool);
+  if (!ready) {
+    ready = pool
       .query(DDL)
       .then(() => undefined)
       .catch((error) => {
-        schemaReady = null;
+        schemaReadyByPool.delete(pool);
         throw error;
       });
+    schemaReadyByPool.set(pool, ready);
   }
-  return schemaReady;
+  return ready;
 }
 
 /** 测试用：清掉建表缓存 */
 export function resetPaySchemaCache(): void {
-  schemaReady = null;
+  schemaReadyByPool = new WeakMap<Pool, Promise<void>>();
 }
 
 export interface CreateOrderInput {
@@ -192,9 +194,12 @@ export interface PaidInput {
 }
 
 /**
- * 标记已支付。条件更新保证幂等：已经是 PAID 时不再改动，返回 false。
- * 返回 true 表示「本次调用完成了 CREATED → PAID 的状态迁移」，
- * 调用方据此决定是否发放权益（发货）。
+ * 标记已支付。条件更新保证幂等：只有未支付且未退款的订单才会迁移到 PAID。
+ * 返回 true 表示「本次调用完成了 → PAID 的状态迁移」，调用方据此决定是否发货。
+ *
+ * 为什么排除 REFUNDED/PARTIAL_REFUNDED：支付宝可能在退款后补发一条不带
+ * out_biz_no/refund_fee 的 TRADE_SUCCESS 通知（或与退款并发到达）。若只排除 PAID，
+ * 会把已退款订单翻回 PAID 并再次触发发货。CLOSED 仍允许迁移：用户确实付了钱。
  */
 export async function markPaidIdempotent(pool: Pool, input: PaidInput): Promise<boolean> {
   await ensurePaySchema(pool);
@@ -210,7 +215,7 @@ export async function markPaidIdempotent(pool: Pool, input: PaidInput): Promise<
             updated_at = now(),
             raw_notify = $7::jsonb
       WHERE out_trade_no = $1
-        AND status <> 'PAID'`,
+        AND status NOT IN ('PAID', 'REFUNDED', 'PARTIAL_REFUNDED')`,
     [
       input.outTradeNo,
       input.tradeNo,
@@ -263,6 +268,7 @@ export async function applyRefund(
                      END,
             updated_at = now()
       WHERE out_trade_no = $1
+        AND refunded_amount + $2::numeric <= total_amount
       RETURNING *`,
     [outTradeNo, refundAmount]
   );

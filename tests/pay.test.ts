@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { generateKeyPairSync, createSign } from 'node:crypto';
+import type { Pool } from 'pg';
 import {
   amountEquals,
   callGateway,
@@ -347,6 +348,58 @@ test('/api/pay?action=notify：验签失败回纯文本 fail', async () => {
     assert.equal(res.body, 'fail');
   } finally {
     Object.assign(process.env, saved);
+  }
+});
+
+test('/api/pay?action=notify：重复 notify_id 仍重跑幂等状态迁移（迁移前崩溃可自愈）', async () => {
+  const saved = { ...process.env };
+  process.env.ALIPAY_APP_ID = '2021000000000000';
+  process.env.ALIPAY_PRIVATE_KEY = PRIVATE_PEM;
+  process.env.ALIPAY_PUBLIC_KEY = PUBLIC_PEM;
+  process.env.DATABASE_URL = 'postgresql://test:test@localhost:5432/test';
+  const sqls: string[] = [];
+  const pool = {
+    query: async (sql: string) => {
+      const text = String(sql);
+      sqls.push(text);
+      if (/SELECT \* FROM pay_orders WHERE out_trade_no/.test(text)) {
+        return {
+          rows: [{ id: 1, out_trade_no: 'GH1', status: 'CREATED', total_amount: '9.90', refunded_amount: '0.00' }],
+          rowCount: 1,
+        };
+      }
+      if (/INSERT INTO pay_notify_events/.test(text)) {
+        return { rows: [], rowCount: 0 }; // 上次已写入 notify_id，但状态迁移没成功
+      }
+      if (/UPDATE pay_orders/.test(text)) {
+        return { rows: [], rowCount: 1 };
+      }
+      return { rows: [], rowCount: 0 };
+    },
+  } as unknown as Pool; // 测试桩只需 query，pg.Pool 的其余成员不参与该路径
+  setPoolForTesting(pool);
+  try {
+    const params: Record<string, string> = {
+      app_id: '2021000000000000',
+      out_trade_no: 'GH1',
+      total_amount: '9.90',
+      trade_status: 'TRADE_SUCCESS',
+      trade_no: 'T-HEAL',
+      notify_id: 'notify-heal-1',
+    };
+    params.sign = signParams(params, PRIVATE_PEM);
+    params.sign_type = 'RSA2';
+
+    const res = mockRes();
+    await payHandler(mockReq({ method: 'POST', query: { action: 'notify' }, body: params }), res);
+    assert.equal(res.body, 'success');
+    assert.ok(
+      sqls.some((sql) => /UPDATE pay_orders/.test(sql)),
+      '重复通知直接返回 success 会让「已记录 notify_id、未迁移状态」的订单永久停在 CREATED'
+    );
+  } finally {
+    Object.assign(process.env, saved);
+    setPoolForTesting(null);
   }
 });
 

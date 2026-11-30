@@ -74,10 +74,14 @@ const App: React.FC = () => {
   // ---- 设备检测完成 → 创建会话 → 进入房间 ----
   // 修复：createSession 最长 8s，期间按钮未禁用 —— 双击会重复建会话并互相覆盖
   const enteringRoomRef = useRef(false);
+  // 用户点「上一步/新建练习」后，迟到的 createSession 不得再把 App 拉进房间
+  const enterRunRef = useRef(0);
   const enterRoom = async (result: DeviceCheckResult) => {
     if (enteringRoomRef.current) return;
     enteringRoomRef.current = true;
+    const run = enterRunRef.current;
     try {
+    setConsent(result.consentSaveTranscript);
     setCameraEnabled(result.cameraEnabled);
     setFacingMode(result.facingMode);
     setInputMode(result.inputMode ?? 'realtime');
@@ -94,6 +98,11 @@ const App: React.FC = () => {
       cameraEnabled: result.cameraEnabled,
       walletAddress: wallet.address,
     });
+    if (enterRunRef.current !== run) {
+      // 等待期间用户已退回 IDLE：清掉刚创建的孤儿会话，不再改导航
+      if (session) void deleteSession(session.id);
+      return;
+    }
     if (session) {
       setSessionId(session.id);
       setDbAvailable(true);
@@ -103,7 +112,8 @@ const App: React.FC = () => {
     }
     setState((prev) => ({ ...prev, status: 'DISCUSSING' }));
     } finally {
-      enteringRoomRef.current = false;
+      // 旧请求的 finally 不得清掉新请求的防重入标记
+      if (enterRunRef.current === run) enteringRoomRef.current = false;
     }
   };
 
@@ -154,7 +164,7 @@ const App: React.FC = () => {
     }
 
     if (sessionId) void updateSessionStatus(sessionId, 'FINISHED');
-    setIsLoadingFeedback(false);
+    if (finishRunRef.current === runId) setIsLoadingFeedback(false);
   };
 
   const handleDeleteRecords = async (id: number): Promise<boolean> => deleteSession(id);
@@ -163,6 +173,8 @@ const App: React.FC = () => {
   const finishRunRef = useRef(0);
   const restart = () => {
     finishRunRef.current += 1; // 使在途的旧报告请求失效
+    enterRunRef.current += 1; // 使在途的 createSession 失效
+    enteringRoomRef.current = false;
     if (sessionId && state.status === 'DISCUSSING') {
       void updateSessionStatus(sessionId, 'FINISHED');
     }
@@ -176,6 +188,8 @@ const App: React.FC = () => {
     setFinishedEvents([]);
     setFinishedVisualRows([]);
     setFeedbackError(false);
+    setIsLoadingFeedback(false);
+    setConsent(false);
   };
 
   return (

@@ -56,6 +56,21 @@ func skuCredits(sku string) int64 {
 	return n
 }
 
+// grantOrderCredits 只在订单状态首次迁移到 PAID（changed=true）时调用。
+// 查单与异步通知共用：谁先完成支付状态迁移，谁负责发货；另一边 changed=false 不会重复发。
+func (s *Server) grantOrderCredits(order map[string]any) {
+	if order == nil {
+		return
+	}
+	wallet, _ := order["wallet_address"].(string)
+	if wallet == "" {
+		return
+	}
+	if credits := skuCredits(toString(order["sku"])); credits > 0 {
+		s.Quota.Grant(strings.ToLower(wallet), credits)
+	}
+}
+
 // handlePay /api/pay?action=… 统一入口（含 /api/agent/interview 兜底识别）。
 func (s *Server) handlePay(w http.ResponseWriter, r *http.Request) {
 	action := r.URL.Query().Get("action")
@@ -200,11 +215,23 @@ func (s *Server) handlePayQuery(w http.ResponseWriter, r *http.Request, cfg *pay
 		tradeStatus := toString(remote["trade_status"])
 		isRefundEvent := remote["out_biz_no"] != nil || remote["gmt_refund"] != nil || remote["refund_fee"] != nil
 		if paidStatuses[tradeStatus] && !isRefundEvent {
-			_, _ = s.Store.MarkPaidIdempotent(r.Context(), store.PaidInput{
+			changed, err := s.Store.MarkPaidIdempotent(r.Context(), store.PaidInput{
 				OutTradeNo: outTradeNo, TradeNo: toString(remote["trade_no"]), AppID: cfg.AppID,
 				SellerID: strPtrOrNil(remote["seller_id"]), BuyerID: strPtrOrNil(remote["buyer_id"]),
 				BuyerOpenID: strPtrOrNil(remote["buyer_open_id"]), RawParams: remote,
 			})
+			if err != nil {
+				httpx.Err(w, 500, err.Error())
+				return
+			}
+			// 查单先于异步通知到达时，这里必须同时发货；否则 notify 的 changed=false
+			// 会让订单 PAID 但额度永久为 0。
+			if changed {
+				if local == nil {
+					local, _ = s.Store.FindOrder(r.Context(), outTradeNo)
+				}
+				s.grantOrderCredits(local)
+			}
 		} else if tradeStatus != "" {
 			_ = s.Store.RecordTradeStatus(r.Context(), outTradeNo, tradeStatus, remote)
 		}

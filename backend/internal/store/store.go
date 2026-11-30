@@ -1,6 +1,6 @@
 // Package store 是数据访问层：读走 ReadDB，写走组提交器（单写协程批量事务）。
 // 行以 map[string]any 返回，JSON 形状与 PG 时代 SELECT * 完全一致
-//（JSONB 列解析回对象、BOOLEAN 列保持 bool、TIMESTAMPTZ 转 RFC3339 毫秒串），前端零改动。
+// （JSONB 列解析回对象、BOOLEAN 列保持 bool、TIMESTAMPTZ 转 RFC3339 毫秒串），前端零改动。
 package store
 
 import (
@@ -114,7 +114,7 @@ func (s *Store) CreateSession(ctx context.Context, in CreateSessionInput) (map[s
 	}
 	var row map[string]any
 	err = s.W.Submit(ctx, func(tx *sql.Tx) error {
-		rows, err := tx.QueryContext(ctx,
+		rows, err := tx.Query(
 			`INSERT INTO sessions (company, job_title, topic, topic_type, roles, voice_enabled, camera_enabled, status, user_id, wallet_address, format, started_at)
 			 VALUES ($1, $2, $3, $4, $5::jsonb, $6, $7, 'DISCUSSING', $8, $9, $10, now()) RETURNING *`,
 			in.Company, in.JobTitle, in.Topic, in.TopicType, string(rolesJSON),
@@ -177,7 +177,7 @@ func (s *Store) ListSessions(ctx context.Context, column string, value any) ([]m
 func (s *Store) UpdateSessionStatus(ctx context.Context, id int64, status string) (map[string]any, error) {
 	var row map[string]any
 	err := s.W.Submit(ctx, func(tx *sql.Tx) error {
-		rows, err := tx.QueryContext(ctx,
+		rows, err := tx.Query(
 			`UPDATE sessions SET status = $1, ended_at = CASE WHEN $1 = 'FINISHED' THEN now() ELSE ended_at END
 			 WHERE id = $2 RETURNING *`, status, id)
 		if err != nil {
@@ -207,11 +207,11 @@ func (s *Store) UpdateSessionStatus(ctx context.Context, id int64, status string
 func (s *Store) DeleteSessionCascade(ctx context.Context, id int64) error {
 	return s.W.Submit(ctx, func(tx *sql.Tx) error {
 		for _, table := range []string{"events", "reports", "visual_features", "transcripts"} {
-			if _, err := tx.ExecContext(ctx, fmt.Sprintf(`DELETE FROM %s WHERE session_id = $1`, table), id); err != nil {
+			if _, err := tx.Exec(fmt.Sprintf(`DELETE FROM %s WHERE session_id = $1`, table), id); err != nil {
 				return err
 			}
 		}
-		_, err := tx.ExecContext(ctx, `DELETE FROM sessions WHERE id = $1`, id)
+		_, err := tx.Exec(`DELETE FROM sessions WHERE id = $1`, id)
 		return err
 	})
 }
@@ -221,7 +221,7 @@ func (s *Store) DeleteSessionCascade(ctx context.Context, id int64) error {
 func (s *Store) InsertMessage(ctx context.Context, sessionID int64, speaker, speakerType, speakerID, speakerName, message string, round int64, startMs, endMs, confidence *float64, segmentID *string) (map[string]any, error) {
 	var row map[string]any
 	err := s.W.Submit(ctx, func(tx *sql.Tx) error {
-		rows, err := tx.QueryContext(ctx,
+		rows, err := tx.Query(
 			`INSERT INTO transcripts (session_id, speaker, speaker_type, speaker_id, speaker_name, message, round, start_ms, end_ms, confidence, stepfun_segment_id)
 			 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) RETURNING *`,
 			sessionID, speaker, speakerType, speakerID, speakerName, message, round, startMs, endMs, confidence, segmentID)
@@ -261,14 +261,14 @@ func (s *Store) InsertEvents(ctx context.Context, sessionID int64, rows [][]any)
 		return 0, nil
 	}
 	err := s.W.Submit(ctx, func(tx *sql.Tx) error {
-		stmt, err := tx.PrepareContext(ctx,
+		stmt, err := tx.Prepare(
 			`INSERT INTO events (session_id, event_type, actor, target, timestamp_ms, metadata) VALUES ($1, $2, $3, $4, $5, $6::jsonb)`)
 		if err != nil {
 			return err
 		}
 		defer stmt.Close()
 		for _, r := range rows {
-			if _, err := stmt.ExecContext(ctx, r...); err != nil {
+			if _, err := stmt.Exec(r...); err != nil {
 				return err
 			}
 		}
@@ -301,14 +301,14 @@ func (s *Store) InsertVisual(ctx context.Context, rows [][]any) (int, error) {
 		return 0, nil
 	}
 	err := s.W.Submit(ctx, func(tx *sql.Tx) error {
-		stmt, err := tx.PrepareContext(ctx,
+		stmt, err := tx.Prepare(
 			`INSERT INTO visual_features (session_id, timestamp_ms, eye_contact, emotion, head_pose, engagement) VALUES ($1, $2, $3, $4, $5::jsonb, $6)`)
 		if err != nil {
 			return err
 		}
 		defer stmt.Close()
 		for _, r := range rows {
-			if _, err := stmt.ExecContext(ctx, r...); err != nil {
+			if _, err := stmt.Exec(r...); err != nil {
 				return err
 			}
 		}
@@ -340,7 +340,7 @@ func (s *Store) ListVisual(ctx context.Context, sessionID int64) ([]map[string]a
 func (s *Store) InsertReport(ctx context.Context, sessionID int64, overallScore *float64, dimensionScores, evidencePool, suggestions string, timing *string, voiceShare *float64, structural, interruption *string) (map[string]any, error) {
 	var row map[string]any
 	err := s.W.Submit(ctx, func(tx *sql.Tx) error {
-		rows, err := tx.QueryContext(ctx,
+		rows, err := tx.Query(
 			`INSERT INTO reports (session_id, overall_score, dimension_scores, evidence_pool, suggestions, timing, voice_share, structural_contribution, interruption_handling)
 			 VALUES ($1, $2, $3::jsonb, $4::jsonb, $5::jsonb, $6, $7, $8, $9) RETURNING *`,
 			sessionID, overallScore, dimensionScores, evidencePool, suggestions, timing, voiceShare, structural, interruption)
@@ -378,10 +378,10 @@ func (s *Store) LatestReport(ctx context.Context, sessionID int64) (map[string]a
 // ReplaceReport 幂等覆盖：先清旧报告再写入（重复触发 analyze 不追加多行）。
 func (s *Store) ReplaceReport(ctx context.Context, sessionID int64, overallScore float64, dimensions, evidence, suggestions string) error {
 	return s.W.Submit(ctx, func(tx *sql.Tx) error {
-		if _, err := tx.ExecContext(ctx, `DELETE FROM reports WHERE session_id = $1`, sessionID); err != nil {
+		if _, err := tx.Exec(`DELETE FROM reports WHERE session_id = $1`, sessionID); err != nil {
 			return err
 		}
-		_, err := tx.ExecContext(ctx,
+		_, err := tx.Exec(
 			`INSERT INTO reports (session_id, overall_score, dimension_scores, evidence_pool, suggestions)
 			 VALUES ($1, $2, $3::jsonb, $4::jsonb, $5::jsonb)`,
 			sessionID, overallScore, dimensions, evidence, suggestions)
@@ -393,7 +393,7 @@ func (s *Store) ReplaceReport(ctx context.Context, sessionID int64, overallScore
 
 func (s *Store) DeleteAvatar(ctx context.Context, id any) error {
 	return s.W.Submit(ctx, func(tx *sql.Tx) error {
-		_, err := tx.ExecContext(ctx, `DELETE FROM avatars WHERE id = $1`, id)
+		_, err := tx.Exec(`DELETE FROM avatars WHERE id = $1`, id)
 		return err
 	})
 }

@@ -193,8 +193,10 @@ export class RealtimeClient {
   private disposed = false;
   private intentionalClose = false;
   private reconnectAttempt = 0;
-  /** 至少成功建连一次（决定 close 后走常规退避还是快速降级） */
+  /** 至少成功建连一次（收到上游 session.created/updated 才算；代理先 101 后 429 不算） */
   private everOpened = false;
+  /** 已请求取消当前 AI 回复：response.created 补发 cancel，迟到的 audio.delta 丢弃 */
+  private cancelPending = false;
   private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
   private vadConfirmTimer: ReturnType<typeof setTimeout> | null = null;
   private lastBargeAt = -Infinity;
@@ -228,12 +230,17 @@ export class RealtimeClient {
   start(): void {
     if (this.disposed || this._state === 'connecting' || this._state === 'open') return;
     this.intentionalClose = false;
+    // 手动 start 视为新连接：不能沿用上一条连接的“已建连”状态，
+    // 否则首次握手失败会误走常规退避而不是快速降级。
+    this.everOpened = false;
+    this.reconnectAttempt = 0;
     this.connect();
   }
 
   /** 停麦克风 + 断连（可再 start） */
   stop(): void {
     this.intentionalClose = true;
+    this.cancelPending = false;
     this.clearVadConfirm();
     if (this.reconnectTimer) {
       clearTimeout(this.reconnectTimer);
@@ -282,6 +289,8 @@ export class RealtimeClient {
   speak(text: string, delivery: 'wrap' | 'verbatim' = 'wrap'): void {
     const line = text.trim();
     if (!line) return;
+    // 新台词 = 新回复：清除上一轮的取消标记
+    this.cancelPending = false;
     const payload =
       delivery === 'verbatim'
         ? line
@@ -304,6 +313,9 @@ export class RealtimeClient {
 
   /** 手动停止 AI 播报（dock 打断按钮 / 文字消息 barge-in 复用） */
   stopAISpeech(): void {
+    // 标记取消：response.created 可能还没到，光发 cancel 会被上游当“没在回复”忽略；
+    // 迟到的 audio.delta 也必须在 cancelPending 期间丢弃。
+    this.cancelPending = true;
     this.sendJson({ type: 'response.cancel' });
     if (this.playback.playing) {
       this.playback.stop();
@@ -337,8 +349,15 @@ export class RealtimeClient {
     this.ws = ws;
 
     ws.onopen = () => {
-      this.everOpened = true;
-      this.reconnectAttempt = 0;
+      // 旧连接迟到的 open 不得接管当前会话（stop→start 后两个 socket 会短暂并存）
+      if (this.ws !== ws || this.disposed || this.intentionalClose) {
+        try {
+          ws.close();
+        } catch {
+          // 忽略
+        }
+        return;
+      }
       // 会话配置：开启服务端 VAD + 台词播报指令（AI 语音走 response.audio，模型自由发挥被 response.cancel 抑制）
       const session: Record<string, unknown> = {
         modalities: ['text', 'audio'],
@@ -364,9 +383,14 @@ export class RealtimeClient {
       if (this.channel !== 'mouth') void this.startMic();
     };
 
-    ws.onmessage = (ev) => this.handleMessage(ev.data);
+    ws.onmessage = (ev) => {
+      if (this.ws !== ws) return;
+      this.handleMessage(ev.data);
+    };
 
     ws.onclose = (ev) => {
+      // 旧连接迟到的 close 不得停掉新连接的麦克风，也不得再触发一次重连
+      if (this.ws !== ws) return;
       this.stopMic();
       this.clearVadConfirm();
       if (this.intentionalClose || this.disposed) {
@@ -382,7 +406,7 @@ export class RealtimeClient {
           this.reconnectAttempt = this.opts.reconnectDelaysMs.length; // 不再进入常规退避
           this.reconnectTimer = setTimeout(() => {
             this.reconnectTimer = null;
-            if (!this.disposed && !this.intentionalClose) this.connect();
+            if (this.ws === ws && !this.disposed && !this.intentionalClose) this.connect();
           }, this.opts.initialRetryMs);
           return;
         }
@@ -405,7 +429,7 @@ export class RealtimeClient {
         const delay = delays[this.reconnectAttempt++];
         this.reconnectTimer = setTimeout(() => {
           this.reconnectTimer = null;
-          if (!this.disposed && !this.intentionalClose) this.connect();
+          if (this.ws === ws && !this.disposed && !this.intentionalClose) this.connect();
         }, delay);
       } else {
         this._state = 'error';
@@ -438,8 +462,8 @@ export class RealtimeClient {
         break;
       case 'response.created':
         // speech_stopped 当下响应往往还没创建，cancel 会变成 "no ongoing response to cancel"。
-        // 耳会话等响应真正出现再取消，避免模型用默认音色把用户的话答回去。
-        if (this.channel === 'ear') this.sendJson({ type: 'response.cancel' });
+        // 耳会话等响应真正出现再取消；嘴会话在 barge-in 早于 response.created 时也要补发。
+        if (this.channel === 'ear' || this.cancelPending) this.sendJson({ type: 'response.cancel' });
         break;
       case 'conversation.item.input_audio_transcription.completed':
         if (typeof msg.transcript === 'string' && msg.transcript.trim()) {
@@ -447,24 +471,33 @@ export class RealtimeClient {
         }
         break;
       case 'response.audio.delta':
-        // 耳会话的模型音频一律丢弃，避免和嘴会话双声道齐播
-        if (this.channel === 'ear') break;
+        // 耳会话的模型音频一律丢弃；已取消的回复迟到音频也不得入队（否则 barge-in 后 AI 继续说话）
+        if (this.channel === 'ear' || this.cancelPending) break;
         if (typeof (msg as { delta?: unknown }).delta === 'string' && (msg as { delta: string }).delta) {
           this.playback.enqueue((msg as { delta: string }).delta);
           this.events.onPlaybackChange?.(true);
         }
         break;
       case 'response.audio_transcript.delta':
+        if (this.cancelPending) break;
         if (typeof (msg as { delta?: unknown }).delta === 'string' && (msg as { delta: string }).delta) {
           this.events.onAssistantTextDelta?.((msg as { delta: string }).delta);
         }
         break;
       case 'response.audio_transcript.done':
-        this.events.onAssistantTextDone?.(String((msg as { text?: unknown }).text ?? ''));
+        if (!this.cancelPending) this.events.onAssistantTextDone?.(String((msg as { text?: unknown }).text ?? ''));
         break;
       case 'response.done':
         // 一次台词播报结束（音频排空由 playback.onended 兜底，这里同步收敛播放态）
+        this.cancelPending = false;
         if (!this.playback.playing) this.events.onPlaybackChange?.(false);
+        break;
+      case 'session.created':
+      case 'session.updated':
+        // 上游确认会话才算真正建连成功：代理先回 101 再 429 时不能清零退避计数，
+        // 否则每轮 500ms 重连永不耗尽，耳会话永远不会走降级。
+        this.everOpened = true;
+        this.reconnectAttempt = 0;
         break;
       case 'error': {
         const code = msg.error?.type ?? 'REALTIME_ERROR';
@@ -530,8 +563,9 @@ export class RealtimeClient {
         this.sendJson({ type: 'input_audio_buffer.append', audio: pcm16Base64 });
       });
       this.micEchoCancellation = handle.echoCancellation ?? null;
-      // await 期间可能已 dispose()/stop()：此时没人会再调 stop() → 麦克风轨道会一直亮着
-      if (this.disposed || this.intentionalClose) {
+      // await 期间可能已 dispose()/stop()/重连出第二条管线：
+      // 先完成者保留；后来者必须停掉，否则两条 onFrame 同时上行、旧 handle 泄漏。
+      if (this.mic || this.disposed || this.intentionalClose || this._state !== 'open') {
         try {
           handle.stop();
         } catch {

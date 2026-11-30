@@ -51,6 +51,10 @@ export interface InterviewRoomProps {
   partialText?: string;
   onSend: (text: string) => void;
   onBargeIn: () => void;
+  /** 语音输入按钮（开始/停止录音）；与「打断 AI」分开，避免误触发起 ASR */
+  onVoiceInput: () => void;
+  /** 文字输入中的用户活动（取消“点名未回应”计时） */
+  onTyping?: () => void;
   onToggleMute: () => void;
   onToggleCamera: () => void;
   onToggleTextInput: () => void;
@@ -146,7 +150,7 @@ const InterviewRoom: React.FC<InterviewRoomProps> = (props) => {
     format, phase, topic, keyPoints, messages, roles, interviewers,
     speakingRight, inputMode, thinking, streaming,
     muted, cameraOn, textInputOpen, degraded, speakingId, canSkipAiIntro, listening, partialText,
-    onSend, onBargeIn, onToggleMute, onToggleCamera, onToggleTextInput, onEnd, onViewTopic, onSkipAiIntro,
+    onSend, onBargeIn, onVoiceInput, onTyping, onToggleMute, onToggleCamera, onToggleTextInput, onEnd, onViewTopic, onSkipAiIntro,
   } = props;
   const [draft, setDraft] = React.useState('');
   const [mobilePanelOpen, setMobilePanelOpen] = React.useState(false);
@@ -301,7 +305,10 @@ const InterviewRoom: React.FC<InterviewRoomProps> = (props) => {
             <div className="flex gap-2">
               <input
                 value={draft}
-                onChange={(e) => setDraft(e.target.value)}
+                onChange={(e) => {
+                  setDraft(e.target.value);
+                  onTyping?.();
+                }}
                 onKeyDown={(e) => {
                   // 修复：中文输入法组词确认会派发 key==='Enter' 且 isComposing===true 的
                   // keydown —— 不加守卫会把组词中的半截文本直接发进讨论。
@@ -336,7 +343,7 @@ const InterviewRoom: React.FC<InterviewRoomProps> = (props) => {
             </button>
             <button
               type="button"
-              onClick={onBargeIn}
+              onClick={onVoiceInput}
               data-listening={listening ? 'true' : 'false'}
               className={`text-xs md:text-xs px-3 md:px-4 py-1.5 whitespace-nowrap ${
                 listening ? 'glass-btn-danger' : 'glass-btn-primary'

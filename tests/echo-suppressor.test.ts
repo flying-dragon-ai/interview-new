@@ -235,9 +235,12 @@ test('接线：多音色路由用「任一分嘴在播」作回声参考（耳�
   h.client.dispose();
 });
 
-test('接线：RealtimeVoiceRouter 把 router.isAIPlaying 传给耳会话', () => {
+test('接线：RealtimeVoiceRouter 把「任一分嘴真实出声」传给耳会话', () => {
   const router = readFileSync(new URL('../src/services/realtimeVoiceRouter.ts', import.meta.url), 'utf8');
-  assert.ok(/echoReference:\s*\(\)\s*=>\s*routerRef\?\.isAIPlaying\(\)/.test(router), '路由未把任一分路的播放态作为回声参考');
+  assert.ok(
+    /echoReference:\s*\(\)\s*=>\s*routerRef\?\.isMouthAudible\(\)/.test(router),
+    '路由未把任一分路的真实播放态作为回声参考（armed/pending 会把底噪学成回声）'
+  );
 });
 
 

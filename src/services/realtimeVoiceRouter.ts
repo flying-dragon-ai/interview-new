@@ -62,9 +62,9 @@ export class RealtimeVoiceRouter {
     let routerRef: RealtimeVoiceRouter | null = null;
     const ear = await opts.createClient({
       channel: 'ear',
-      // 耳会话自己不放音：回声参考必须来自「任一分嘴在播」。
-      // 只用本连接播放器判断的话，耳朵的播放器永远是 idle → 回声抑制永远不生效。
-      echoReference: () => routerRef?.isAIPlaying() ?? false,
+      // 耳会话自己不放音：回声参考必须来自「任一分嘴真实出声」。
+      // 不能用 armed/pending：台词刚提交但扬声器还没响，会把房间底噪当回声学习。
+      echoReference: () => routerRef?.isMouthAudible() ?? false,
       events: {
         onVadStart: () => opts.earEvents.onVadStart(),
         onVadStop: () => opts.earEvents.onVadStop(),
@@ -124,6 +124,11 @@ export class RealtimeVoiceRouter {
 
   isAIPlaying(): boolean {
     if (this.armed) return true;
+    return this.pool?.isPlaying() ?? false;
+  }
+
+  /** 只有真实音频在播（不含 armed/pending），供回声抑制做声学参考 */
+  isMouthAudible(): boolean {
     return this.pool?.isPlaying() ?? false;
   }
 

@@ -13,6 +13,13 @@ import (
 
 const agentSKU = "agent_interview"
 
+// agentFlight 是同一订单的一次在途交付；done 关闭后 status/body 只读。
+type agentFlight struct {
+	done   chan struct{}
+	status int
+	body   map[string]any
+}
+
 var allowedDurations = map[float64]bool{15: true, 25: true, 40: true}
 
 // agentRequest 归一化后的请求（与 TS normalizeRequest 对齐）。
@@ -130,13 +137,14 @@ func (s *Server) handleAgentInterview(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	requestHash := pay.HashRequest(input)
+	// 限流覆盖所有请求（含已付凭证重放）：否则同一 proof 可并发放大 LLM 调用。
+	if limit := s.Limiter.Check(httpx.ClientIP(r), "", 0); !limit.Allowed {
+		httpx.JSON(w, 429, map[string]any{"error": "rate_limited", "reason": limit.Reason, "retry_after_ms": limit.RetryAfterMs})
+		return
+	}
 	proof := pay.ParsePaymentProof(r.Header.Get("Payment-Proof"))
 
 	if proof == nil {
-		if limit := s.Limiter.Check(httpx.ClientIP(r), "", 0); !limit.Allowed {
-			httpx.JSON(w, 429, map[string]any{"error": "rate_limited", "reason": limit.Reason, "retry_after_ms": limit.RetryAfterMs})
-			return
-		}
 		reusable, _ := s.Store.FindReusableAgentOrder(r.Context(), requestHash, 30)
 		outTradeNo := pay.NewAgentOutTradeNo()
 		if reusable != nil {
@@ -201,6 +209,10 @@ func (s *Server) handleAgentInterview(w http.ResponseWriter, r *http.Request) {
 		httpx.JSON(w, 402, map[string]any{"error": "ORDER_REQUEST_MISMATCH", "message": "该支付凭证不是为本次请求创建的订单，请重新下单"})
 		return
 	}
+	if status := toString(order["status"]); status == "REFUNDED" || status == "PARTIAL_REFUNDED" || status == "CLOSED" {
+		httpx.JSON(w, 409, map[string]any{"error": "ORDER_NOT_DELIVERABLE", "message": "该订单已退款或关闭，不能继续交付内容", "status": status})
+		return
+	}
 	if cached, _ := s.Store.FindOrderResult(r.Context(), verified.OutTradeNo); cached != nil {
 		httpx.JSON(w, 200, map[string]any{
 			"service": agentCfg.GoodsName, "out_trade_no": verified.OutTradeNo, "trade_no": verified.TradeNo,
@@ -215,22 +227,58 @@ func (s *Server) handleAgentInterview(w http.ResponseWriter, r *http.Request) {
 		httpx.Err(w, 500, err.Error())
 		return
 	}
+
+	fresh := &agentFlight{done: make(chan struct{})}
+	actual, loaded := s.agentInflight.LoadOrStore(verified.OutTradeNo, fresh)
+	if loaded {
+		f := actual.(*agentFlight)
+		select {
+		case <-f.done:
+			if f.status == 200 {
+				body := make(map[string]any, len(f.body)+1)
+				for k, v := range f.body {
+					body[k] = v
+				}
+				body["cached"] = true
+				httpx.JSON(w, 200, body)
+				return
+			}
+			httpx.JSON(w, f.status, f.body)
+			return
+		case <-r.Context().Done():
+			return
+		}
+	}
+
+	f := actual.(*agentFlight)
+	defer func() {
+		s.agentInflight.Delete(verified.OutTradeNo)
+		close(f.done)
+	}()
 	raw, err := s.LLM.Call(r.Context(), buildAgentPrompt(input), 0.7, "analyze")
 	if err != nil {
+		f.status = 500
+		f.body = map[string]any{"error": err.Error()}
 		httpx.Err(w, 500, err.Error())
 		return
 	}
 	var result map[string]any
 	if !llm.SafeJSONParse(raw, &result) || result == nil {
-		httpx.JSON(w, 502, map[string]any{"error": "GENERATION_FAILED", "message": "模型返回内容不是合法 JSON，请重试（本次已支付，重试不会重复扣费）"})
+		f.status = 502
+		f.body = map[string]any{"error": "GENERATION_FAILED", "message": "模型返回内容不是合法 JSON，请重试（本次已支付，重试不会重复扣费）"}
+		httpx.JSON(w, 502, f.body)
 		return
 	}
 	if err := s.Store.SaveOrderResult(r.Context(), verified.OutTradeNo, result); err != nil {
+		f.status = 500
+		f.body = map[string]any{"error": err.Error()}
 		httpx.Err(w, 500, err.Error())
 		return
 	}
-	httpx.JSON(w, 200, map[string]any{
+	f.status = 200
+	f.body = map[string]any{
 		"service": agentCfg.GoodsName, "out_trade_no": verified.OutTradeNo, "trade_no": verified.TradeNo,
 		"amount": agentCfg.Price, "cached": false, "result": result,
-	})
+	}
+	httpx.JSON(w, 200, f.body)
 }
