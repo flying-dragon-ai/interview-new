@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"interview/backend/internal/httpx"
 )
@@ -65,14 +66,14 @@ func TestMiddlewareRequestIDPassthrough(t *testing.T) {
 
 // 回归：recorder 包装必须透出 http.Flusher，否则 SSE 全部退化成一次性缓冲。
 func TestMiddlewarePreservesFlusher(t *testing.T) {
-	var flushed bool
+	flushed := make(chan struct{}, 1)
 	mux := http.NewServeMux()
 	mux.HandleFunc("/sse", func(w http.ResponseWriter, r *http.Request) {
 		sse := httpx.NewSSEWriter(w)
 		sse.Send("delta", map[string]any{"text": "hi"})
 		if f, ok := w.(http.Flusher); ok {
 			f.Flush()
-			flushed = true
+			flushed <- struct{}{}
 		}
 	})
 	ts := httptest.NewServer((&Server{}).withMiddleware(mux))
@@ -84,7 +85,9 @@ func TestMiddlewarePreservesFlusher(t *testing.T) {
 	}
 	defer resp.Body.Close()
 
-	if !flushed {
+	select {
+	case <-flushed:
+	case <-time.After(2 * time.Second):
 		t.Fatal("中间件包装后 ResponseWriter 丢失了 http.Flusher")
 	}
 	if ct := resp.Header.Get("Content-Type"); !strings.HasPrefix(ct, "text/event-stream") {
