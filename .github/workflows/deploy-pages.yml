@@ -53,7 +53,7 @@ jobs:
 
       - name: Prepare redirect entries
         env:
-          PAGES_APP_URL: https://interview-practice-77.vercel.app/
+          PAGES_APP_URL: https://www.groupinterview.online/
         run: |
           node scripts/prepare-pages.mjs
           test -f dist/.nojekyll

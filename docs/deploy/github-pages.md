@@ -7,7 +7,7 @@
 
 - GitHub Pages 只能承载 `dist/` 静态产物，没有服务端函数、Postgres 与 SSE。
 - `scripts/prepare-pages.mjs` 把构建产物里的 `index.html` 与 `app.html` 都改写为跳转页，
-  目标由 `PAGES_APP_URL` 指定（工作流里钉为 `https://interview-practice-77.vercel.app/`），
+  目标由 `PAGES_APP_URL` 指定（工作流里钉为 `https://www.groupinterview.online/`），
   保留查询参数与锚点，兼容旧收藏链接。
 - Pages 构建**不需要任何 API 密钥**；`DEEPSEEK_API_KEY` / `STEPFUN_API_KEY` / `DATABASE_URL`
   只配置在 Vercel 服务端环境变量。
@@ -40,7 +40,7 @@
 
 ```bash
 pnpm build
-PAGES_APP_URL=https://interview-practice-77.vercel.app/ node scripts/prepare-pages.mjs
+PAGES_APP_URL=https://www.groupinterview.online/ node scripts/prepare-pages.mjs
 ```
 
 此步骤只用于 Pages 产物；Vercel 构建不运行它。回归测试见 `tests/pages-deployment.test.ts`。
