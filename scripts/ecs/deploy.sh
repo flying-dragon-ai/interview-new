@@ -46,6 +46,7 @@ set_env() {
 }
 
 set_env APP_IMAGE "$IMAGE"
+set_env GIT_COMMIT "$COMMIT"
 
 # 大陆机房的 GHCR blob CDN 路由时好时坏（实测同一天 5KB/s 与 3.4MB/s 并存，
 # 个别层反复 Retrying）。CI 已经用 docker save | ssh docker load 把镜像直灌进本机
