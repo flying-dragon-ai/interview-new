@@ -8,7 +8,7 @@ import { runInNewContext } from 'node:vm';
 
 const script = resolve('scripts/prepare-pages.mjs');
 const homepage = readFileSync('index.html', 'utf8');
-const target = 'https://interview-practice-77.vercel.app/';
+const target = 'https://www.groupinterview.online/';
 
 test('root mounts the practice app and legacy HTML preserves query and fragment', () => {
   assert.match(homepage, /id="root"/);

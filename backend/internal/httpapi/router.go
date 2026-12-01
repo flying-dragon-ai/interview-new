@@ -1,5 +1,5 @@
 // Package httpapi 是全部后端 API 的路由与 handler。
-// 契约与 api/*.ts 逐条对齐（路径、方法、状态码、JSON 形状），前端零改动。
+// 路由契约（路径、方法、状态码、JSON 形状）与前端 API 客户端对齐。
 package httpapi
 
 import (

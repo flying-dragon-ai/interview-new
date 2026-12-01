@@ -1,7 +1,6 @@
 import path from 'path';
 import { defineConfig, loadEnv, type PluginOption } from 'vite';
 import react from '@vitejs/plugin-react';
-import { localApiPlugin } from './server/local-api';
 import { writeFileSync } from 'fs';
 
 // 插件：在构建后创建 .nojekyll 文件
@@ -52,17 +51,26 @@ const stripViteImportQueryForVisionWasm = (): PluginOption => ({
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), '');
   const base = env.VITE_BASE_PATH || '/';
+  // 前后端分离：Vite 只跑前端，/api 反向代理到 Go 后端（默认 go run 的 :3000）
+  const apiTarget = process.env.VITE_API_PROXY || env.VITE_API_PROXY || 'http://127.0.0.1:3000';
 
   return {
     base,
     server: {
-      port: 3000,
+      port: 5173,
       host: '0.0.0.0',
       fs: {
         strict: false,
       },
+      proxy: {
+        '/api': {
+          target: apiTarget,
+          changeOrigin: true,
+          ws: true,
+        },
+      },
     },
-    plugins: [react(), localApiPlugin(mode), nojekyllPlugin(), stripViteImportQueryForVisionWasm()],
+    plugins: [react(), nojekyllPlugin(), stripViteImportQueryForVisionWasm()],
     resolve: {
       alias: {
         '@': path.resolve(__dirname, 'src'),

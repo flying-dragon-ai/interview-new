@@ -1,5 +1,4 @@
 // Package llmroute 实现 /api/llm 的 action 分发：topic | reply | feedback | analyze。
-// 与 api/_lib/llmRoute.ts 行为逐条对齐。
 package llmroute
 
 import (

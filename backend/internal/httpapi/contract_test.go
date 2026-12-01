@@ -145,8 +145,8 @@ func TestContractSettings(t *testing.T) {
 		t.Fatalf("settings = %d", code)
 	}
 	assertKeys(t, "GET /api/settings", m,
-		"writable", "reason", "authorized", "authReason", "tokenRequired",
-		"configFile", "groups", "entries",
+		"writable", "reason", "authorized", "authReason", "tokenRequired", "scope",
+		"configFile", "groups", "database", "entries",
 	)
 }
 
@@ -167,10 +167,10 @@ func TestContractHealthz(t *testing.T) {
 func TestContractErrorShape(t *testing.T) {
 	_, ts := newTestServer(t)
 	cases := []struct{ method, path string }{
-		{http.MethodGet, "/api/session"},              // 400 隐私门禁
-		{http.MethodGet, "/api/sessions/999999999"},   // 404
-		{http.MethodPost, "/api/llm"},                 // 400 缺 action
-		{http.MethodGet, "/api/pay?action=orders"},    // 400 缺钱包
+		{http.MethodGet, "/api/session"},            // 400 隐私门禁
+		{http.MethodGet, "/api/sessions/999999999"}, // 404
+		{http.MethodPost, "/api/llm"},               // 400 缺 action
+		{http.MethodGet, "/api/pay?action=orders"},  // 400 缺钱包
 	}
 	for _, c := range cases {
 		code, m := doJSON(t, ts, c.method, c.path, nil)

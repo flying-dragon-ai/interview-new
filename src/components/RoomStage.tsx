@@ -43,7 +43,7 @@ const RoomStage: React.FC<RoomStageProps> = ({
   onExit,
 }) => {
   const [textInputOpen, setTextInputOpen] = useState(inputMode === 'text');
-  // 修复：倒计时是墙钟派生值，但没有驱动重渲的时钟 → 审题 3 分钟内 store 不更新
+  // 修复：倒计时是墙钟派生值，但没有驱动重渲的时钟 → 审题 30 秒内 store 不更新
   // （tick 只在阶段切换/事件时 store.set），进度环与剩余时间冻结在最后一帧渲染值。
   const [now, setNow] = useState(Date.now());
   useEffect(() => {
@@ -166,6 +166,7 @@ const RoomStage: React.FC<RoomStageProps> = ({
         onEnd={() => void controller.finishSession()}
         onViewTopic={() => setTopicOpen(true)}
         onSkipAiIntro={() => controller.skipAiIntro()}
+        onSkipReading={() => controller.skipReading()}
       />
       {topicOpen && (
         <div className="glass-modal-backdrop" onClick={() => setTopicOpen(false)} role="presentation">

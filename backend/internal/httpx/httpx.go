@@ -62,7 +62,7 @@ func Err(w http.ResponseWriter, status int, msg string) {
 	JSON(w, status, map[string]any{"error": msg})
 }
 
-// SSEWriter 是 text/event-stream 写入器（对齐 api/_lib/sse.ts）。
+// SSEWriter 是 text/event-stream 写入器。
 type SSEWriter struct {
 	w      http.ResponseWriter
 	flush  http.Flusher

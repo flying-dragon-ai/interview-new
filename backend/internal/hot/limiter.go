@@ -8,7 +8,7 @@ import (
 	"time"
 )
 
-// 限流参数与 api/_lib/ratelimit.ts 逐字对齐。
+// 限流参数沿用早期实现的取值。
 const (
 	IPWindowMs         = 60 * 1000
 	IPMaxRequests      = 60

@@ -1,8 +1,7 @@
-# ECS 全自动 CI/CD + 机上 AI
+# ECS 全自动 CI/CD
 
-> 本文是 `vercel.md` 第 9 节的落地版。Vercel 那条线的结论仍然成立
-> （`*.vercel.app` 被污染，绑自有域名即通），本文是另一条路：一台自己的 ECS，
-> 完整后端能力、无函数个数/时长限制、日志和进程都在自己手里。
+> 生产部署主线：一台自有 ECS，Go 单二进制 + Caddy，完整后端能力、无函数个数/时长限制、
+> 日志和进程都在自己手里。
 
 ---
 
@@ -10,17 +9,17 @@
 
 | 文件 | 作用 |
 |---|---|
-| `server/prod-api.ts` | 生产 HTTP 服务器。把 `api/` 下 12 个 Vercel handler 挂到原生 Node 上，补齐 `response.status/json/send`、`request.query`、`request.body` 三套平台扩展，接管 `/api/realtime` 的 WebSocket upgrade，外加静态托管与 SPA 兜底、`/healthz`、优雅退出 |
-| `Dockerfile` | 四阶段构建。运行时只留 `dist/` + `api/` + `src/engine/` + `src/data/` + `src/services/voiceBinding.ts` + `server/` + 生产依赖，非 root 运行，`tini` 收信号 |
+| `backend/Dockerfile` | 三阶段构建：Vite 前端产物 + 原生 Go 静态二进制（`CGO_ENABLED=0`），运行时只留 `/usr/local/bin/interview-server` |
+| `backend/cmd/server` | 进程入口：路由分发、`/api/realtime` WebSocket、静态托管与 SPA 兜底、`/healthz`、优雅退出 |
 | `docker-compose.yml` | `app` + `caddy` + 可选 `db`（`--profile localdb`）。日志轮转、健康检查、`depends_on` 软依赖 |
 | `Caddyfile` | 自动 HTTPS、HTTP→HTTPS 跳转、WebSocket 长连接、全部 `/api/*` 关闭响应缓冲（SSE 必需） |
 | `scripts/ecs/bootstrap.sh` | 一次性初始化：Docker + compose 插件、镜像加速、swap、防火墙、`deploy` 用户、`/opt/interview` 目录、`app.env` 模板 |
 | `scripts/ecs/deploy.sh` | 服务器侧发布：拉镜像 → 起容器 → 健康检查 → 失败自动回滚到上一镜像 |
 | `.github/workflows/deploy-ecs.yml` | 构建推镜像 → SSH 同步编排文件 → 执行部署 → 外部验证 → 失败回滚 |
-| `.github/workflows/ci.yml` | 门禁：密钥扫描 / 类型 / 单测 / 构建 / 体积 |
+| `.github/workflows/ci.yml` | 前端门禁：密钥扫描 / 类型 / 单测 / 构建 / 体积；Go 后端独立 job |
 
-已验证：`pnpm run typecheck` 通过；`server/prod-api.ts` 在本机实跑，`/healthz` 200、
-`/api/avatars` 200（证明 `src/data/` 真被加载）、`/api` 与未知路径返回 JSON 404、静态与 SPA 兜底正常。
+已验证：`pnpm run typecheck` 与 `go test ./...` 通过；本机/容器 `/healthz` 200，
+`/api/avatars` 200、`/api` 与未知路径返回 JSON 404、静态与 SPA 兜底正常。
 
 ---
 
@@ -44,11 +43,11 @@ GitHub push main
 
 ECS 上跑的容器：
    caddy:2-alpine   ── 80/443，自动证书，反代
-   app（本仓库镜像）── 3000，Node 24 直跑 api/*.ts
-   db（可选）        ── postgres:17-alpine，首次启动按序跑 db/*.sql
+   app（本仓库镜像）── 3000，Go 单二进制（前端 dist 已 embed）
+   db（可选）        ── postgres:17-alpine，首次启动按序跑 backend/internal/db/migrations
 ```
 
-一个进程兜住全部 API：`api/` 12 个入口在同一个 Node 里按路由表分发，
+一个 Go 进程兜住全部 API：路由表在 `backend/internal/httpapi/router.go`，
 不再有 serverless 的冷启动、函数个数上限、单请求时长上限。
 
 ---
@@ -393,29 +392,11 @@ df -h /; du -sh /var/lib/docker                            # 磁盘告警先看�
 | 现象 | 原因 | 处置 |
 |---|---|---|
 | `deploy.sh` 卡在 pull | GHCR 在大陆拉不动 | 换 ACR，见 §5 |
-| 容器起来但立刻退出 | 运行时常量缺失（`DEEPSEEK_API_KEY` 等）或 `ERR_MODULE_NOT_FOUND` | `docker compose logs app`；确认镜像含 `src/engine/`、`src/data/`、`src/services/voiceBinding.ts` |
-| `/healthz` 200 但 `/api/llm` 500 | LLM key 或 base URL 错 | `/healthz` 只看进程活性，不看依赖；查 app 日志里的上游错误 |
+| 容器起来但立刻退出 | 运行时常量缺失（`DEEPSEEK_API_KEY` 等）或迁移失败 | `docker compose logs app`；确认 app.env 已注入、`DATABASE_URL` 可达 |
+| `/healthz` 200 但 `/api/llm` 500 | LLM key 或 base URL 错 | `/healthz` 会探数据库；LLM 错误查 app 日志里的上游响应 |
 | 接口 200 但回复一次性吐完 | Caddy 缓冲没关 | 确认 `Caddyfile` 里 `/api/*` 有 `flush_interval -1`，且请求真的走了 `handle /api/*` |
 | `/api/realtime` 连不上 | WS 被通用 `/api/*` 规则吃掉 | `Caddyfile` 里 `@ws` 必须在 `handle /api/*` 之前 |
-| 并发一高就 `timeout exceeded acquiring connection` | `pg` Pool `max` 太小 | `DB_POOL_MAX=10`（compose 已设）；还不行就外接连接池或换 RDS |
-| 限流误伤 | 单容器下 `ratelimit.ts` 是全站共享的 600/min 桶 | 调 `GLOBAL_MAX_REQUESTS`，或把它挪到 Caddy/Redis |
+| 并发一高就 `timeout exceeded acquiring connection` | 读池 `max` 太小 | `READ_POOL_SIZE=6`（Go 侧钳制在 [4,6]）；还不行就外接连接池或换 RDS |
+| 限流误伤 | 单容器下 `internal/hot` 是全站共享桶 | 调 `GLOBAL_MAX_REQUESTS`，或把它挪到 Caddy/Redis |
 | 域名打不开但 IP 正常 | 大陆机房未备案 / 安全组没放通 443 | 备案或换香港节点；控制台查安全组 |
 | 摄像头无权限 | 用 IP 或 `:80` 访问，非安全上下文 | 上域名 + HTTPS；`localhost` 与 `https` 之外浏览器一律拒 |
-
----
-
-## 10. 这条线 vs Vercel 线
-
-| | ECS（本文） | Vercel（vercel.md） |
-|---|---|---|
-| 成本 | 腾讯/阿里香港轻量 2C2G 约 ¥25-32/月 | 域名 ¥55-90/年 + Hobby ¥0 |
-| 函数个数/时长限制 | 无 | Hobby 12 个 / 300s |
-| WebSocket | 原生支持 | 不支持，必须自己搭 |
-| 国内访问 | 直连，延迟取决于机房 | 自定义域名 200，TTFB ~0.3s |
-| 运维 | 自己管进程/磁盘/证书/单点 | 平台管 |
-| 发布速度 | 构建 60-90s + SSH 部署 | 构建后原子切换，秒级 |
-| 回滚 | 脚本自动回滚到上一镜像 | 控制台一键 promote 历史部署 |
-
-**结论**：两条线都真实可用，不冲突。面试演示要"零运维 + 秒级回滚"走 Vercel；
-要"完整后端能力 + 可讲的自建发布链路 + WebSocket"走 ECS。也可以双活：
-Vercel 做主入口，ECS 做备用与压测环境。

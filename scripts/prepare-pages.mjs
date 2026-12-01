@@ -4,8 +4,8 @@ const appUrl = new URL(process.env.PAGES_APP_URL ?? '');
 if (appUrl.protocol !== 'https:') throw new Error('PAGES_APP_URL must use HTTPS');
 const target = appUrl.href;
 const htmlTarget = target.replaceAll('&', '&amp;').replaceAll('"', '&quot;');
-// Pages cannot run the backend. Both entry points open the full Vercel app.
-// Vercel builds keep index.html as the actual practice application.
+// Pages cannot run the backend. Both entry points open the full app.
+// The normal build keeps index.html as the actual practice application.
 const redirect = `<!DOCTYPE html>
 <html lang="zh-CN">
 <head>

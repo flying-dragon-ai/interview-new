@@ -218,7 +218,7 @@ export interface VisualHeadPose {
   roll: number;
 }
 
-/** 每秒一条视觉聚合特征（对齐 db/migration-v0.7.sql visual_features） */
+/** 每秒一条视觉聚合特征（对齐后端 visual_features 表） */
 export interface VisualFeatureRow {
   /** 相对 sessionStartAt 的毫秒数（每秒一行，行不等距时按墙钟解析） */
   timestamp_ms: number;

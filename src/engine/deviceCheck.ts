@@ -162,7 +162,7 @@ export interface RealtimeProbe {
  *
  * 这是唯一能在进房前判断「这条链路到底能不能用」的办法：
  * - 503 = 服务端没有 StepFun 语音 key（前端拿到 fallback: 'push-to-talk'）
- * - 200 + ws:'unavailable' = 凭证能签，但当前部署没有 WS 代理（Vercel 等 serverless）
+ * - 200 + ws:'unavailable' = 凭证能签，但当前部署没有 WS 代理（serverless）
  * - 网络错误 = 当作不可用（进房后再试一次没有意义）
  */
 export async function probeRealtime(

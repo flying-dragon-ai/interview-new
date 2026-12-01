@@ -1,5 +1,8 @@
 # PRD v0.7-tow 逐项测试审计报告
 
+> 历史记录：本报告审计的是旧 Node/TS 后端时代；文中 `tests/api-*.test.ts` 等已随旧后端删除。
+> 现行覆盖以 `tests/`（前端）+ `backend/**/*_test.go`（Go）为准。
+
 > 对应 `tododocs/lgd-prdword-tow.md` 附录 H（测试用例）、硬约束 C1-C10、8.2 技术验收、第 3 章用户故事。
 > 测试命令：`pnpm verify`（= check:secrets + typecheck + test + build + check:bundle）
 

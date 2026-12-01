@@ -6,8 +6,11 @@ package config
 import (
 	"encoding/json"
 	"fmt"
+	"net/url"
 	"os"
 	"path/filepath"
+	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -27,11 +30,13 @@ type Group struct {
 	ID          string  `json:"id"`
 	Title       string  `json:"title"`
 	Description string  `json:"description"`
+	ReadOnly    bool    `json:"readOnly,omitempty"`
+	AdminOnly   bool    `json:"adminOnly,omitempty"`
 	Fields      []Field `json:"fields"`
 }
 
-// Groups 与 api/_lib/runtimeConfig.ts CONFIG_GROUPS 对齐
-// （数据库分组从 PostgreSQL 连接串换成本地 SQLite 文件路径）。
+// Groups 是设置页分组契约
+// （数据库分组只读：连接串由部署环境固定，页面不提供填写入口）。
 var Groups = []Group{
 	{
 		ID:    "llm",
@@ -52,17 +57,18 @@ var Groups = []Group{
 		Fields:      []Field{{Key: "STEPFUN_API_KEY", Label: "API Key", Secret: true}},
 	},
 	{
-		ID:          "db",
-		Title:       "数据库（PostgreSQL）",
-		Description: "PostgreSQL 连接串。改动后需重启服务生效（连接池在启动时建立）。",
-		Fields: []Field{
-			{Key: "DATABASE_URL", Label: "连接串", Secret: true, Placeholder: "postgresql://user:pass@host:5432/interview_db?sslmode=require"},
-			{Key: "READ_POOL_SIZE", Label: "读连接数（4-6）", Placeholder: "6"},
-		},
+		ID:        "db",
+		Title:     "数据库",
+		ReadOnly:  true,
+		AdminOnly: true,
+		Description: "数据库由部署环境固定（DATABASE_URL），设置页只读，不提供填写入口。" +
+			"更换数据库请改服务端环境变量或 .runtime-config.json 后重启。",
+		Fields: []Field{},
 	},
 	{
 		ID:          "alipay",
 		Title:       "支付宝",
+		AdminOnly:   true,
 		Description: "AI 网页应用收款。APP_ID / 应用私钥 / 支付宝公钥三项齐全才算配置完成。",
 		Fields: []Field{
 			{Key: "ALIPAY_APP_ID", Label: "APP_ID"},
@@ -81,6 +87,7 @@ var Groups = []Group{
 	{
 		ID:          "security",
 		Title:       "安全",
+		AdminOnly:   true,
 		Description: "设置页写保护。留空时只允许本机 / 内网地址写入。",
 		Fields: []Field{
 			{Key: "SETTINGS_ADMIN_TOKEN", Label: "设置页令牌", Secret: true, Hint: "设置后，保存配置必须带这个令牌（页面会提示输入）"},
@@ -88,7 +95,29 @@ var Groups = []Group{
 	},
 }
 
-// Keys 是允许落盘到 .runtime-config.json 的白名单。
+// PublicGroups 是用户配置页可见的分组：只有 LLM 文本与语音。
+var PublicGroups = func() []Group {
+	out := make([]Group, 0, len(Groups))
+	for _, g := range Groups {
+		if !g.AdminOnly {
+			out = append(out, g)
+		}
+	}
+	return out
+}()
+
+// GroupsFor 返回指定范围的配置分组；admin=false 时绝不返回支付宝 / 安全 / 数据库。
+func GroupsFor(admin bool) []Group {
+	if admin {
+		return Groups
+	}
+	return PublicGroups
+}
+
+// LockedKeys 由部署环境管理：设置页只读，只允许从环境变量 / .runtime-config.json 加载。
+var LockedKeys = []string{"DATABASE_URL", "READ_POOL_SIZE"}
+
+// Keys 是允许落盘与加载的白名单（页面可写 key + 部署环境 key）。
 var Keys = func() []string {
 	var out []string
 	for _, g := range Groups {
@@ -96,12 +125,51 @@ var Keys = func() []string {
 			out = append(out, f.Key)
 		}
 	}
-	return out
+	return append(out, LockedKeys...)
 }()
 
 var keySet = func() map[string]bool {
 	m := make(map[string]bool, len(Keys))
 	for _, k := range Keys {
+		m[k] = true
+	}
+	return m
+}()
+
+var publicWritableSet = func() map[string]bool {
+	m := make(map[string]bool)
+	for _, g := range PublicGroups {
+		for _, f := range g.Fields {
+			m[f.Key] = true
+		}
+	}
+	return m
+}()
+
+var adminWritableSet = func() map[string]bool {
+	m := make(map[string]bool)
+	for _, g := range Groups {
+		for _, f := range g.Fields {
+			m[f.Key] = true
+		}
+	}
+	return m
+}()
+
+// adminOnlySet 是用户配置页不可写的 key（支付宝 / 设置页令牌）。
+var adminOnlySet = func() map[string]bool {
+	m := make(map[string]bool)
+	for k := range adminWritableSet {
+		if !publicWritableSet[k] {
+			m[k] = true
+		}
+	}
+	return m
+}()
+
+var lockedSet = func() map[string]bool {
+	m := make(map[string]bool, len(LockedKeys))
+	for _, k := range LockedKeys {
 		m[k] = true
 	}
 	return m
@@ -213,12 +281,13 @@ func MaskValue(value string) string {
 	return trimmed[:4] + "••••••" + trimmed[len(trimmed)-4:]
 }
 
-// Entries 返回全部配置项状态；reveal=false 时不回显任何片段。
-func (s *Store) Entries(reveal bool) map[string]EntryStatus {
+// Entries 返回指定范围的配置项状态；admin=false 时只含用户配置页的 key。
+// reveal=false 时不回显任何片段。
+func (s *Store) Entries(reveal, admin bool) map[string]EntryStatus {
 	runtime := s.readFile()
 	snap := s.Load()
 	out := make(map[string]EntryStatus)
-	for _, g := range Groups {
+	for _, g := range GroupsFor(admin) {
 		for _, f := range g.Fields {
 			rv, hasRuntime := runtime[f.Key]
 			hasRuntime = hasRuntime && rv != ""
@@ -252,16 +321,101 @@ type SaveResult struct {
 	Changed []string `json:"changed"`
 }
 
-// Save 合并写入白名单 key；写盘成功后才原子替换快照。
-func (s *Store) Save(patch map[string]string) (SaveResult, error) {
+// LockedKeyError 表示页面尝试写部署环境管理的 key。
+type LockedKeyError struct {
+	Keys []string
+}
+
+func (e *LockedKeyError) Error() string {
+	return strings.Join(e.Keys, "、") + " 由部署环境管理，设置页不可修改"
+}
+
+// AdminOnlyKeyError 表示用户配置页尝试写管理后台专属 key。
+type AdminOnlyKeyError struct {
+	Keys []string
+}
+
+func (e *AdminOnlyKeyError) Error() string {
+	return strings.Join(e.Keys, "、") + " 只能在管理后台修改（/admin）"
+}
+
+// DatabaseTarget 是设置页只读展示的连接目标；不含用户名 / 密码。
+type DatabaseTarget struct {
+	Configured bool    `json:"configured"`
+	Source     string  `json:"source"` // runtime | env | none
+	Host       *string `json:"host"`
+	Port       *int    `json:"port"`
+	Database   *string `json:"database"`
+	SSLMode    *string `json:"sslMode"`
+}
+
+// DatabaseTarget 返回有效 DATABASE_URL 的主机 / 端口 / 库名 / SSL 模式。
+// reveal=false 时只回 configured / source，不回显主机。
+func (s *Store) DatabaseTarget(reveal bool) DatabaseTarget {
+	runtimeValue := strings.TrimSpace(s.readFile()["DATABASE_URL"])
+	effective := runtimeValue
+	if effective == "" {
+		effective = strings.TrimSpace(s.Load().Get("DATABASE_URL"))
+	}
+	out := DatabaseTarget{Configured: effective != "", Source: "none"}
+	if runtimeValue != "" {
+		out.Source = "runtime"
+	} else if out.Configured {
+		out.Source = "env"
+	}
+	if !out.Configured || !reveal {
+		return out
+	}
+	u, err := url.Parse(effective)
+	if err != nil || u.Hostname() == "" {
+		return out
+	}
+	host := u.Hostname()
+	port := 5432
+	if p := u.Port(); p != "" {
+		if n, err := strconv.Atoi(p); err == nil {
+			port = n
+		}
+	}
+	dbName := strings.TrimPrefix(u.Path, "/")
+	sslMode := u.Query().Get("sslmode")
+	if sslMode == "" {
+		sslMode = "prefer"
+	}
+	out.Host = &host
+	out.Port = &port
+	out.Database = &dbName
+	out.SSLMode = &sslMode
+	return out
+}
+
+// Save 合并写入白名单 key；admin=false 时拒绝管理后台专属 key。
+// 写盘成功后才原子替换快照。
+func (s *Store) Save(patch map[string]string, admin bool) (SaveResult, error) {
 	s.fileMu.Lock()
 	defer s.fileMu.Unlock()
 
 	clean := make(map[string]string)
+	var locked, forbidden []string
 	for k, v := range patch {
-		if keySet[k] {
+		switch {
+		case lockedSet[k]:
+			locked = append(locked, k)
+		case !admin && adminOnlySet[k]:
+			forbidden = append(forbidden, k)
+		case admin && adminWritableSet[k]:
+			clean[k] = strings.TrimSpace(v)
+		case !admin && publicWritableSet[k]:
 			clean[k] = strings.TrimSpace(v)
 		}
+	}
+	if len(locked) > 0 {
+		sort.Strings(locked)
+		return SaveResult{}, &LockedKeyError{Keys: locked}
+	}
+	if len(forbidden) > 0 {
+		sort.Strings(forbidden)
+		return SaveResult{}, &AdminOnlyKeyError{Keys: forbidden}
 	}
 	if len(clean) == 0 {
 		return SaveResult{Changed: []string{}}, nil

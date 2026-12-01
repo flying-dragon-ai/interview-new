@@ -7,32 +7,31 @@ export const checks = [
   {
     id: 'K1', area, title: 'DeepSeek 负责题目生成、角色发言与面后分析',
     async run() {
-      const m = await load('api/_lib/llmRoute.ts');
-      const src = read('api/_lib/llm.ts');
-      assert.ok(/deepseek/i.test(src), 'LLM 层未接 DeepSeek');
-      const p = await load('api/_lib/prompts.ts');
-      need(p, 'buildTopicPrompt', 'buildPanelQuestionPrompt', 'buildAnalyzePrompt');
+      const m = await load('src/services/geminiService.ts');
+      need(m, 'generateTopicStream', 'generateAIReply', 'generateInterviewReport');
+      const src = read('src/services/geminiService.ts');
+      assert.ok(/\/api\/llm/.test(src), 'LLM 未走服务端代理');
     },
   },
   {
     id: 'K2', area, title: 'StepFun 负责 ASR 语音识别',
     async run() {
-      const src = read('api/asr.ts');
-      assert.ok(/stepfun|step-?asr/i.test(src), 'ASR 未接 StepFun');
+      const src = read('src/services/voiceService.ts');
+      assert.ok(/\/api\/asr/.test(src), 'ASR 未走服务端代理');
     },
   },
   {
     id: 'K3', area, title: 'StepFun 负责 TTS 语音合成',
     async run() {
-      const src = read('api/tts.ts');
-      assert.ok(/stepfun|step-?tts/i.test(src), 'TTS 未接 StepFun');
+      const src = read('src/services/voiceService.ts');
+      assert.ok(/\/api\/tts/.test(src), 'TTS 未走服务端代理');
     },
   },
   {
     id: 'K4', area, title: 'StepFun Realtime 全双工语音',
     async run() {
-      const src = read('api/realtime-token.ts') + read('src/services/realtimeClient.ts');
-      assert.ok(/realtime/i.test(src), '缺少 Realtime 通道');
+      const src = read('src/services/realtimeClient.ts');
+      assert.ok(/\/api\/realtime/.test(src), '缺少 Realtime 通道');
       const m = await load('src/engine/inputMode.ts');
       assert.equal(m.INPUT_MODE_CHAIN[0], 'realtime');
     },

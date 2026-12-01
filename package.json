@@ -20,7 +20,6 @@
     "realtime-voice",
     "react",
     "vite",
-    "vercel",
     "monad"
   ],
   "engines": {
@@ -30,33 +29,22 @@
   "packageManager": "pnpm@10.28.0",
   "scripts": {
     "dev": "vite",
-    "build": "node scripts/check-functions.mjs && node scripts/build.mjs",
-    "start": "node server/prod-api.ts",
+    "build": "node scripts/build.mjs",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
     "test": "node --test \"tests/*.test.ts\"",
     "check:bundle": "node scripts/check-bundle.mjs",
-    "check:functions": "node scripts/check-functions.mjs",
     "check:secrets": "node scripts/check-secrets.mjs",
-    "pay:doctor": "node scripts/pay-doctor.mjs",
-    "pay:probe": "node scripts/pay-probe.mjs",
     "verify": "npm run check:secrets && npm run typecheck && npm run test && npm run build && npm run check:bundle",
     "test:e2e": "node scripts/e2e-api.mjs",
     "test:e2e:onchain": "bash scripts/e2e-onchain.sh",
-    "key:health": "node scripts/key-health.mjs",
-    "test:prd": "node scripts/prd-conformance.mjs",
-    "test:acceptance": "node scripts/acceptance.mjs"
+    "test:prd": "node scripts/prd-conformance.mjs"
   },
   "dependencies": {
-    "@earendil-works/pi-ai": "^1.2.0",
     "@getpara/evm-wallet-connectors": "^3.23.0",
     "@getpara/react-sdk": "^3.23.0",
     "@mediapipe/tasks-vision": "1.1.1",
     "@tanstack/react-query": "^5.104.3",
-    "@types/pg": "^8.18.0",
-    "@vercel/node": "^5.6.16",
-    "@vercel/postgres": "^0.10.0",
-    "pg": "^8.20.0",
     "react": "^19.2.3",
     "react-dom": "^19.2.3",
     "viem": "^2.57.7",
@@ -66,13 +54,11 @@
   "devDependencies": {
     "@tailwindcss/postcss": "^4.1.18",
     "@types/node": "^22.14.0",
-    "@types/ws": "^8.18.2",
     "@vitejs/plugin-react": "^5.0.0",
     "autoprefixer": "^10.4.23",
     "postcss": "^8.5.6",
     "tailwindcss": "^4.1.18",
     "typescript": "~5.8.2",
-    "vercel": "^50.33.0",
     "vite": "^6.2.0"
   }
 }

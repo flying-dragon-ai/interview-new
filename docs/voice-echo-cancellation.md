@@ -1,5 +1,7 @@
 # 全双工回声消除
 
+> 历史记录：`scripts/acceptance.mjs` 已随旧后端删除；回声消除断言保留在 `tests/echo-suppressor.test.ts`。
+
 > 一句话：全双工不是"把麦克风一直开着"就完事——AI 的声音会从扬声器回到麦克风。
 > 残余回声一旦被服务端 VAD 判成用户开口，就会触发 `response.cancel`：**AI 打断自己**。
 > 这不是音质问题，是功能不可用。
@@ -79,7 +81,6 @@ this.sendJson({ type: 'input_audio_buffer.append', audio: pcm16Base64 });
 
 ```bash
 node --test tests/echo-suppressor.test.ts
-node scripts/acceptance.mjs    # echo_cancellation
 ```
 
 覆盖：回声被吞 / 抢话放行 / 尾音窗 / AEC 关闭时的自适应 / 静音不上行 / 采集约束读回。

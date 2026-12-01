@@ -7,6 +7,20 @@
 
 const API_BASE = '/api';
 
+/** public = 用户配置页（LLM / 语音）；admin = 管理后台（支付宝 / 数据库 / 安全） */
+export type SettingsScope = 'public' | 'admin';
+
+/** 管理后台鉴权失败：页面据此显示令牌输入框，而不是普通错误 */
+export class SettingsAuthError extends Error {
+  readonly tokenRequired: boolean;
+
+  constructor(message: string, tokenRequired: boolean) {
+    super(message);
+    this.name = 'SettingsAuthError';
+    this.tokenRequired = tokenRequired;
+  }
+}
+
 export interface SettingsField {
   key: string;
   label: string;
@@ -19,6 +33,8 @@ export interface SettingsGroup {
   id: string;
   title: string;
   description: string;
+  /** true = 只读分组（数据库），页面不渲染输入框 */
+  readOnly?: boolean;
   fields: SettingsField[];
 }
 
@@ -31,14 +47,26 @@ export interface SettingsEntry {
   preview: string | null;
 }
 
+/** 数据库连接目标（服务端只读回传；不含用户名 / 密码） */
+export interface DatabaseTarget {
+  configured: boolean;
+  source: ConfigSource;
+  host: string | null;
+  port: number | null;
+  database: string | null;
+  sslMode: string | null;
+}
+
 export interface SettingsSnapshot {
   writable: boolean;
   reason: string | null;
   authorized: boolean;
   authReason: string | null;
   tokenRequired: boolean;
+  scope: SettingsScope;
   configFile: string | null;
   groups: SettingsGroup[];
+  database: DatabaseTarget | null;
   entries: Record<string, SettingsEntry>;
 }
 
@@ -73,25 +101,41 @@ function authHeaders(token?: string): Record<string, string> {
   return token ? { 'x-admin-token': token } : {};
 }
 
-export async function getSettings(token?: string): Promise<SettingsSnapshot | null> {
-  const res = await fetch(`${API_BASE}/settings`, {
+export async function getSettings(
+  token?: string,
+  scope: SettingsScope = 'public'
+): Promise<SettingsSnapshot | null> {
+  const res = await fetch(`${API_BASE}/settings?scope=${scope}`, {
     method: 'GET',
     headers: authHeaders(token),
     cache: 'no-store',
   });
-  return parseJson<SettingsSnapshot>(res);
+  const data = await parseJson<
+    SettingsSnapshot & { error?: string; message?: string; tokenRequired?: boolean }
+  >(res);
+  if (res.status === 403) {
+    throw new SettingsAuthError(data?.message ?? '需要管理令牌', Boolean(data?.tokenRequired));
+  }
+  if (!res.ok) throw new Error(data?.message ?? data?.error ?? `读取配置失败（HTTP ${res.status}）`);
+  return data;
 }
 
 export async function saveSettings(
   values: Record<string, string>,
-  token?: string
+  token?: string,
+  scope: SettingsScope = 'public'
 ): Promise<SaveSettingsResult> {
-  const res = await fetch(`${API_BASE}/settings`, {
+  const res = await fetch(`${API_BASE}/settings?scope=${scope}`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', ...authHeaders(token) },
     body: JSON.stringify({ values }),
   });
-  const data = await parseJson<SaveSettingsResult & { message?: string; error?: string }>(res);
+  const data = await parseJson<
+    SaveSettingsResult & { message?: string; error?: string; tokenRequired?: boolean }
+  >(res);
+  if (res.status === 403 && data?.error === 'FORBIDDEN') {
+    throw new SettingsAuthError(data?.message ?? '需要管理令牌', Boolean(data?.tokenRequired));
+  }
   if (!res.ok || !data) {
     throw new Error(data?.message ?? data?.error ?? `保存失败（HTTP ${res.status}）`);
   }

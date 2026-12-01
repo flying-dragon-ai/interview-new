@@ -3,8 +3,10 @@ import {
   getSettings,
   saveSettings,
   importModels,
+  SettingsAuthError,
   type SettingsEntry,
   type SettingsField,
+  type SettingsScope,
   type SettingsSnapshot,
 } from '../settings';
 import {
@@ -15,16 +17,20 @@ import {
 } from '../data/llmProviders';
 
 /**
- * 服务端密钥配置弹窗
+ * 服务端密钥配置面板（用户配置弹窗 / 管理后台共用一个实现）
  *
- * 只负责「填 → 存 → 看状态」。密钥永不回显明文：
- * 已配置的项只显示掩码（如 sk-a••••••9f2c），输入框留空表示"不改"。
- * 保存后服务端立即把值写进运行时环境，无需重启 dev server。
+ * public：只加载 LLM 文本与语音，支付宝 / 数据库 / 安全分组不会从服务端返回。
+ * admin：/admin 页面使用，加载全部分组；未授权时服务端 403，这里显示令牌输入。
+ * 密钥永不回显明文：已配置的项只显示掩码（如 sk-a••••••9f2c），输入框留空表示"不改"。
  */
 
 interface SettingsModalProps {
   open: boolean;
   onClose: () => void;
+  /** public = 用户配置页（LLM / 语音）；admin = 管理后台（含支付宝 / 数据库 / 安全） */
+  scope?: SettingsScope;
+  /** page = 嵌在 /admin 页面里，不渲染弹窗遮罩 */
+  variant?: 'modal' | 'page';
 }
 
 const TOKEN_STORAGE_KEY = 'lgd.settings.token';
@@ -51,7 +57,10 @@ function sourceLabel(entry: SettingsEntry | undefined): string {
   return entry.source === 'runtime' ? '已配置 · 页面' : '已配置 · 环境变量';
 }
 
-const SettingsModal: React.FC<SettingsModalProps> = ({ open, onClose }) => {
+const SettingsModal: React.FC<SettingsModalProps> = (props) => {
+  const { open, onClose, variant = 'modal' } = props;
+  const scope: SettingsScope = props.scope ?? 'public';
+  const isPage = variant === 'page';
   const [snapshot, setSnapshot] = useState<SettingsSnapshot | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -59,6 +68,8 @@ const SettingsModal: React.FC<SettingsModalProps> = ({ open, onClose }) => {
   const [drafts, setDrafts] = useState<Record<string, string>>({});
   const [saving, setSaving] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
+  const [authError, setAuthError] = useState<string | null>(null);
+  const [authTokenRequired, setAuthTokenRequired] = useState(false);
   const [token, setToken] = useState<string>(() => readStoredToken());
   const [tokenInput, setTokenInput] = useState('');
   const [importing, setImporting] = useState(false);
@@ -69,13 +80,15 @@ const SettingsModal: React.FC<SettingsModalProps> = ({ open, onClose }) => {
     async (withToken?: string) => {
       setLoading(true);
       setError(null);
+      setAuthError(null);
       try {
-        const data = await getSettings(withToken ?? token);
+        const data = await getSettings(withToken ?? token, scope);
         if (!data) {
           setError('设置接口无响应（/api/settings）');
           return;
         }
         setSnapshot(data);
+        setAuthTokenRequired(data.tokenRequired);
         // 模型下拉的候选：已保存的模型 + 该厂商的离线兜底（导入成功后再覆盖成真实列表）
         const savedModel = data.entries.DEEPSEEK_MODEL?.preview?.trim() ?? '';
         const savedProvider =
@@ -88,6 +101,12 @@ const SettingsModal: React.FC<SettingsModalProps> = ({ open, onClose }) => {
           setActiveGroupId(data.groups[0].id);
         }
       } catch (err: unknown) {
+        if (err instanceof SettingsAuthError) {
+          setAuthError(err.message);
+          setAuthTokenRequired(err.tokenRequired);
+          setSnapshot(null);
+          return;
+        }
         setError(err instanceof Error ? err.message : String(err));
       } finally {
         setLoading(false);
@@ -95,7 +114,7 @@ const SettingsModal: React.FC<SettingsModalProps> = ({ open, onClose }) => {
     },
     // activeGroupId 只用于兜底切换，不参与请求
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [token]
+    [token, scope]
   );
 
   useEffect(() => {
@@ -111,7 +130,14 @@ const SettingsModal: React.FC<SettingsModalProps> = ({ open, onClose }) => {
     [snapshot, activeGroupId]
   );
 
+  const database = snapshot?.database ?? null;
+  const databaseSourceLabel =
+    database?.source === 'runtime' ? '运行时配置文件' : database?.source === 'env' ? '环境变量' : '未配置';
+
   const dirtyKeys = useMemo(() => Object.keys(drafts), [drafts]);
+  const needsToken = Boolean(authError) || Boolean(snapshot?.tokenRequired && !snapshot.authorized);
+  const authMessage = authError ?? snapshot?.authReason ?? '需要管理令牌';
+  const showTokenInput = authTokenRequired || Boolean(snapshot?.tokenRequired);
 
   /** 草稿优先，其次已保存值（非密钥项的 preview 就是原值） */
   const valueOf = (key: string) => drafts[key] ?? snapshot?.entries[key]?.preview ?? '';
@@ -146,7 +172,7 @@ const SettingsModal: React.FC<SettingsModalProps> = ({ open, onClose }) => {
     setError(null);
     setNotice(null);
     try {
-      const result = await saveSettings(drafts, token);
+      const result = await saveSettings(drafts, token, scope);
       setSnapshot((prev) => (prev ? { ...prev, entries: result.entries } : prev));
       setDrafts({});
       setNotice(
@@ -162,6 +188,11 @@ const SettingsModal: React.FC<SettingsModalProps> = ({ open, onClose }) => {
         setTokenInput('');
       }
     } catch (err: unknown) {
+      if (err instanceof SettingsAuthError) {
+        setAuthError(err.message);
+        setAuthTokenRequired(err.tokenRequired);
+        return;
+      }
       setError(err instanceof Error ? err.message : String(err));
     } finally {
       setSaving(false);
@@ -283,17 +314,34 @@ const SettingsModal: React.FC<SettingsModalProps> = ({ open, onClose }) => {
   };
 
   return (
-    <div className="glass-modal-backdrop" onClick={onClose} role="presentation">
+    <div
+      className={isPage ? 'w-full' : 'glass-modal-backdrop'}
+      onClick={isPage ? undefined : onClose}
+      role="presentation"
+    >
       <div
-        className="glass-modal p-5 md:p-6 max-w-3xl w-full mx-4 max-h-[92vh] flex flex-col"
-        onClick={(event) => event.stopPropagation()}
-        role="dialog"
-        aria-modal="true"
+        className={
+          isPage
+            ? 'glass-panel p-5 md:p-6 w-full max-h-[calc(100vh-12rem)] flex flex-col'
+            : 'glass-modal p-5 md:p-6 max-w-3xl w-full mx-4 max-h-[92vh] flex flex-col'
+        }
+        onClick={isPage ? undefined : (event) => event.stopPropagation()}
+        role={isPage ? 'region' : 'dialog'}
+        aria-modal={isPage ? undefined : true}
         aria-label="服务端配置"
       >
         <div className="flex items-start justify-between mb-3 shrink-0">
           <div>
-            <h2 className="text-lg font-semibold text-ink">服务端配置</h2>
+            <h2 className="text-lg font-semibold text-ink">
+              {scope === 'admin' ? '服务端配置（管理员）' : '服务端配置'}
+            </h2>
+            <p className="text-xs text-muted mt-1">
+              {scope === 'admin' ? (
+                <span>支付宝 / 数据库 / 安全配置仅在此页可改，用户配置页不可见。</span>
+              ) : (
+                <span>仅 LLM 文本与语音；支付与部署配置由管理员维护。</span>
+              )}
+            </p>
             <p className="text-xs text-muted mt-1">
               <span title={snapshot?.configFile ?? undefined}>
                 填完即生效，写入 {(snapshot?.configFile ?? '.runtime-config.json').split(/[\\/]/).pop()}，无需重启
@@ -311,26 +359,30 @@ const SettingsModal: React.FC<SettingsModalProps> = ({ open, onClose }) => {
           </div>
         )}
 
-        {snapshot && snapshot.tokenRequired && !snapshot.authorized && (
+        {needsToken && (
           <div className="glass-chip badge-warning text-xs px-3 py-2 mb-3 block shrink-0 space-y-2">
-            <div>{snapshot.authReason ?? '需要设置页令牌'}</div>
-            <div className="flex items-center gap-2">
-              <input
-                className="glass-input flex-1 px-3 py-1.5 text-xs font-mono"
-                type="password"
-                value={tokenInput}
-                onChange={(event) => setTokenInput(event.target.value)}
-                placeholder="SETTINGS_ADMIN_TOKEN"
-                autoComplete="off"
-              />
-              <button
-                type="button"
-                onClick={handleTokenSubmit}
-                className="glass-btn text-xs px-2 py-1 shrink-0"
-              >
-                验证
-              </button>
-            </div>
+            <div>{authMessage}</div>
+            {showTokenInput ? (
+              <div className="flex items-center gap-2">
+                <input
+                  className="glass-input flex-1 px-3 py-1.5 text-xs font-mono"
+                  type="password"
+                  value={tokenInput}
+                  onChange={(event) => setTokenInput(event.target.value)}
+                  placeholder="SETTINGS_ADMIN_TOKEN"
+                  autoComplete="off"
+                />
+                <button
+                  type="button"
+                  onClick={handleTokenSubmit}
+                  className="glass-btn text-xs px-2 py-1 shrink-0"
+                >
+                  验证
+                </button>
+              </div>
+            ) : (
+              <div>请先在服务端配置 SETTINGS_ADMIN_TOKEN，或从本机 / 内网访问。</div>
+            )}
           </div>
         )}
 
@@ -371,7 +423,38 @@ const SettingsModal: React.FC<SettingsModalProps> = ({ open, onClose }) => {
               {activeGroup && (
                 <>
                   <p className="text-xs text-muted leading-relaxed">{activeGroup.description}</p>
-                  {activeGroup.id === 'llm' ? (
+                  {activeGroup.readOnly ? (
+                    <div className="space-y-3">
+                      {database && !database.configured && (
+                        <p className="glass-chip badge-warning text-xs px-3 py-2 block">
+                          服务端未配置 DATABASE_URL；本地模式不落库，会话 / 支付 / 事件流返回 503。
+                        </p>
+                      )}
+                      <dl className="glass-panel overflow-hidden text-sm">
+                        {[
+                          ['主机', database?.host],
+                          ['端口', database?.port != null ? String(database.port) : null],
+                          ['数据库', database?.database],
+                          ['SSL 模式', database?.sslMode],
+                          ['来源', database ? databaseSourceLabel : null],
+                        ].map(([label, value]) => (
+                          <div
+                            key={label}
+                            className="flex items-center justify-between gap-3 px-3 py-2 border-b border-line last:border-b-0"
+                          >
+                            <dt className="text-xs text-muted shrink-0">{label}</dt>
+                            <dd className="font-mono text-xs text-ink text-right break-all">
+                              {value ?? (snapshot.authorized ? '—' : '需要设置页令牌')}
+                            </dd>
+                          </div>
+                        ))}
+                      </dl>
+                      <p className="text-xs text-muted leading-snug">
+                        连接目标由部署环境固定，页面不写入。更换数据库请改服务端环境变量 /{' '}
+                        {(snapshot.configFile ?? '.runtime-config.json').split(/[\\/]/).pop()} 后重启。
+                      </p>
+                    </div>
+                  ) : activeGroup.id === 'llm' ? (
                     <div className="space-y-3">
                       <div className="space-y-1.5">
                         <div className="flex items-center justify-between gap-2">

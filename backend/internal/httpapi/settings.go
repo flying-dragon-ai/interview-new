@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"errors"
 	"net/http"
 	"strings"
 
@@ -14,6 +15,9 @@ func (s *Server) settingsAuth(r *http.Request) (bool, string) {
 	expected := strings.TrimSpace(s.getenv("SETTINGS_ADMIN_TOKEN"))
 	if expected != "" {
 		provided := strings.TrimSpace(r.Header.Get("x-admin-token"))
+		if provided == "" {
+			return false, "需要设置页令牌（SETTINGS_ADMIN_TOKEN）"
+		}
 		if httpx.TokenEquals(provided, expected) {
 			return true, ""
 		}
@@ -26,25 +30,46 @@ func (s *Server) settingsAuth(r *http.Request) (bool, string) {
 }
 
 // handleSettings /api/settings：配置分组/状态、保存、导入模型/探活。
+// 缺省 scope=public 只返回 LLM 文本 / 语音；scope=admin 需鉴权，才返回并允许写支付宝 / 数据库 / 安全。
 func (s *Server) handleSettings(w http.ResponseWriter, r *http.Request) {
 	action := strings.TrimSpace(r.URL.Query().Get("action"))
+	adminScope := strings.EqualFold(strings.TrimSpace(r.URL.Query().Get("scope")), "admin")
+	scope := "public"
+	if adminScope {
+		scope = "admin"
+	}
 	authOK, authReason := s.settingsAuth(r)
+	tokenRequired := strings.TrimSpace(s.getenv("SETTINGS_ADMIN_TOKEN")) != ""
 
 	switch r.Method {
 	case http.MethodGet:
+		// 管理后台数据（支付宝 / 数据库 / 安全）未授权时不返回，连分组都不给。
+		if adminScope && !authOK {
+			httpx.JSON(w, 403, map[string]any{
+				"error": "FORBIDDEN", "message": authReason,
+				"tokenRequired": tokenRequired, "scope": scope,
+			})
+			return
+		}
 		var authReasonAny any
 		if authReason != "" {
 			authReasonAny = authReason
+		}
+		var database any
+		if adminScope {
+			database = s.Config.DatabaseTarget(authOK)
 		}
 		httpx.JSON(w, 200, map[string]any{
 			"writable":      true,
 			"reason":        nil,
 			"authorized":    authOK,
 			"authReason":    authReasonAny,
-			"tokenRequired": strings.TrimSpace(s.getenv("SETTINGS_ADMIN_TOKEN")) != "",
+			"tokenRequired": tokenRequired,
+			"scope":         scope,
 			"configFile":    s.Config.FilePath(),
-			"groups":        config.Groups,
-			"entries":       s.Config.Entries(authOK),
+			"groups":        config.GroupsFor(adminScope),
+			"database":      database,
+			"entries":       s.Config.Entries(authOK, adminScope),
 		})
 		return
 	case http.MethodPost:
@@ -54,7 +79,10 @@ func (s *Server) handleSettings(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if !authOK {
-		httpx.JSON(w, 403, map[string]any{"error": "FORBIDDEN", "message": authReason})
+		httpx.JSON(w, 403, map[string]any{
+			"error": "FORBIDDEN", "message": authReason,
+			"tokenRequired": tokenRequired, "scope": scope,
+		})
 		return
 	}
 
@@ -116,12 +144,22 @@ func (s *Server) handleSettings(w http.ResponseWriter, r *http.Request) {
 			patch[k] = str
 		}
 	}
-	result, err := s.Config.Save(patch)
+	result, err := s.Config.Save(patch, adminScope)
 	if err != nil {
+		var locked *config.LockedKeyError
+		if errors.As(err, &locked) {
+			httpx.JSON(w, 400, map[string]any{"error": "LOCKED_CONFIG", "message": err.Error(), "keys": locked.Keys})
+			return
+		}
+		var forbidden *config.AdminOnlyKeyError
+		if errors.As(err, &forbidden) {
+			httpx.JSON(w, 403, map[string]any{"error": "ADMIN_ONLY_CONFIG", "message": err.Error(), "keys": forbidden.Keys})
+			return
+		}
 		httpx.JSON(w, 500, map[string]any{"error": "SETTINGS_ERROR", "message": err.Error()})
 		return
 	}
 	httpx.JSON(w, 200, map[string]any{
-		"ok": true, "changed": result.Changed, "entries": s.Config.Entries(true),
+		"ok": true, "changed": result.Changed, "entries": s.Config.Entries(true, adminScope),
 	})
 }

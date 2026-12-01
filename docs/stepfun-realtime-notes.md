@@ -1,5 +1,7 @@
 # StepFun Realtime 调研笔记（P0-1）
 
+> 历史记录：文中 `server/realtime-proxy.ts` 已删除；Realtime WSS 代理现由 `backend/internal/realtime` 实现。
+
 > 来源：<https://platform.stepfun.com/docs/zh/api-reference/realtime/chat>（2026-01 实际抓取核对）。
 > 本文档是 `src/services/realtimeClient.ts` 的唯一事实来源；StepFun 专有事件名只允许出现在适配层与本文件。
 

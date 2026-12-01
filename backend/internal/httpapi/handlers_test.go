@@ -8,6 +8,8 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+
+	"interview/backend/internal/config"
 )
 
 const publicIP = "203.0.113.9"
@@ -122,6 +124,101 @@ func TestSettingsGetHidesSecrets(t *testing.T) {
 	}
 	if m["authReason"] == nil {
 		t.Fatal("公网应带 authReason")
+	}
+}
+
+// 回归：支付宝 / 安全令牌属于管理后台 —— 用户配置页看不到，也写不进去。
+func TestSettingsAdminOnlyKeys(t *testing.T) {
+	srv, ts := newTestServer(t)
+
+	code, m := doJSONFrom(t, ts, http.MethodGet, "/api/settings", "127.0.0.1", nil, nil)
+	if code != http.StatusOK {
+		t.Fatalf("GET /api/settings = %d", code)
+	}
+	raw := mustJSON(t, m)
+	for _, hidden := range []string{"ALIPAY_APP_ID", "ALIPAY_PRIVATE_KEY", "SETTINGS_ADMIN_TOKEN"} {
+		if strings.Contains(raw, hidden) {
+			t.Fatalf("用户配置页泄露了管理项 %s", hidden)
+		}
+	}
+	groups, _ := m["groups"].([]any)
+	if len(groups) != len(config.PublicGroups) {
+		t.Fatalf("用户配置页分组数 = %d, want %d", len(groups), len(config.PublicGroups))
+	}
+
+	// 用户配置页写支付宝：403，且不落盘。
+	code, m = doJSONFrom(t, ts, http.MethodPost, "/api/settings", "127.0.0.1", nil,
+		map[string]any{"values": map[string]any{"ALIPAY_APP_ID": "2021000000000009"}})
+	if code != http.StatusForbidden || m["error"] != "ADMIN_ONLY_CONFIG" {
+		t.Fatalf("用户配置页写支付宝应 403 ADMIN_ONLY_CONFIG，实际 %d %v", code, m)
+	}
+	if got := srv.Config.Load().Get("ALIPAY_APP_ID"); got != "" {
+		t.Fatalf("用户配置页写入了支付宝 AppID: %q", got)
+	}
+
+	// 管理后台写支付宝：允许。
+	code, m = doJSONFrom(t, ts, http.MethodPost, "/api/settings?scope=admin", "127.0.0.1", nil,
+		map[string]any{"values": map[string]any{"ALIPAY_APP_ID": "2021000000000009"}})
+	if code != http.StatusOK || m["ok"] != true {
+		t.Fatalf("管理后台写支付宝应 200，实际 %d %v", code, m)
+	}
+	if got := srv.Config.Load().Get("ALIPAY_APP_ID"); got != "2021000000000009" {
+		t.Fatalf("管理后台未写入支付宝 AppID: %q", got)
+	}
+}
+
+// 回归：管理后台 scope 未授权时 403，不能靠 scope=admin 绕过令牌。
+func TestSettingsAdminScopeRequiresAuth(t *testing.T) {
+	t.Setenv("SETTINGS_ADMIN_TOKEN", "s3cret-token")
+	_, ts := newTestServer(t)
+
+	code, m := doJSONFrom(t, ts, http.MethodGet, "/api/settings?scope=admin", publicIP, nil, nil)
+	if code != http.StatusForbidden || m["error"] != "FORBIDDEN" {
+		t.Fatalf("公网未带令牌读管理配置应 403，实际 %d %v", code, m)
+	}
+	if m["tokenRequired"] != true {
+		t.Fatalf("403 应提示需要令牌: %v", m)
+	}
+
+	code, m = doJSONFrom(t, ts, http.MethodGet, "/api/settings?scope=admin", publicIP,
+		map[string]string{"x-admin-token": "s3cret-token"}, nil)
+	if code != http.StatusOK || m["scope"] != "admin" {
+		t.Fatalf("带令牌读管理配置应 200，实际 %d %v", code, m)
+	}
+}
+
+// 回归：数据库由部署环境固定 —— 页面写入必须 400，只读回显主机且不泄露密码。
+func TestSettingsDatabaseIsReadOnly(t *testing.T) {
+	t.Setenv("DATABASE_URL", "postgres://gouser:sup3rsecret@47.116.3.23:5432/godb?sslmode=verify-full")
+	_, ts := newTestServer(t)
+
+	code, m := doJSONFrom(t, ts, http.MethodPost, "/api/settings", "127.0.0.1", nil,
+		map[string]any{"values": map[string]any{"DATABASE_URL": "postgres://evil:evil@127.0.0.1:5432/x"}})
+	if code != http.StatusBadRequest || m["error"] != "LOCKED_CONFIG" {
+		t.Fatalf("数据库写入应 400 LOCKED_CONFIG，实际 %d %v", code, m)
+	}
+
+	code, m = doJSONFrom(t, ts, http.MethodGet, "/api/settings?scope=admin", "127.0.0.1", nil, nil)
+	if code != http.StatusOK {
+		t.Fatalf("GET /api/settings?scope=admin = %d", code)
+	}
+	db, ok := m["database"].(map[string]any)
+	if !ok || db["configured"] != true || db["host"] != "47.116.3.23" || db["port"] != float64(5432) {
+		t.Fatalf("数据库目标回显错误: %v", m["database"])
+	}
+	if !strings.Contains(mustJSON(t, db), "verify-full") {
+		t.Fatalf("数据库 SSL 模式未回显: %v", db)
+	}
+	if strings.Contains(mustJSON(t, db), "sup3rsecret") {
+		t.Fatal("数据库目标回显了密码")
+	}
+
+	code, m = doJSONFrom(t, ts, http.MethodGet, "/api/settings", publicIP, nil, nil)
+	if code != http.StatusOK {
+		t.Fatalf("GET /api/settings(public) = %d", code)
+	}
+	if m["database"] != nil {
+		t.Fatalf("用户配置页不应返回数据库信息: %v", m["database"])
 	}
 }
 

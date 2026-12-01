@@ -4,6 +4,7 @@ import {
   tickPhase,
   advancePhaseByKeyword,
   skipAiIntro,
+  skipReading as skipReadingPhase,
   currentPhase,
   currentOpeningSpeaker,
   phaseRemainingMs,
@@ -397,6 +398,17 @@ export class SessionController {
     this.stageEnterAnnounced.add(first.id);
     this.lastAnnouncedPhase = first.id;
     this.announceStage('OPEN', first.id);
+  }
+
+  /** 手动关闭审题：立即进入自我介绍，不再等 30 秒倒计时 */
+  skipReading(): void {
+    if (this.format !== 'lgd' || this.finished || this.disposed) return;
+    const res = skipReadingPhase(this.phaseRef, Date.now(), this.format, this.phaseConfig, this.sessionStartAt);
+    if (!res.changed) return;
+    this.phaseRef = res.state;
+    this.store.set({ phase: res.state });
+    this.pushEvents(res.events);
+    this.onStageEnter(currentPhase(this.phaseRef, this.format, this.phaseConfig).id);
   }
 
   /** 一键跳过所有 AI 候选人的自我介绍（PRD 5.） */

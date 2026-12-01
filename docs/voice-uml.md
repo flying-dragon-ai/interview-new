@@ -1,4 +1,6 @@
-# 群面语音链路 UML（当前实现）
+# 群面语音链路 UML（历史 Node 实现）
+
+> 历史记录：`server/realtime-proxy.ts` 已删除；Realtime WSS 代理现由 `backend/internal/realtime` 实现，前端契约不变。
 
 > 依据代码：`src/services/realtimeClient.ts` · `src/services/realtimeVoiceRouter.ts` · `src/services/voiceLanes.ts` ·
 > `src/services/realtimePlayback.ts` · `src/services/voiceBinding.ts` · `src/services/voiceService.ts` ·

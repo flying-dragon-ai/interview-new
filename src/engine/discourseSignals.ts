@@ -1,6 +1,6 @@
 /**
  * 讨论语篇信号（engine 层共享谓词）
- * 消费方：SessionController（阶段推进/要点切换判定）+ api/_lib/prompts.ts（LLM 上下文提示）。
+ * 消费方：SessionController（阶段推进/要点切换判定）+ 服务端 LLM 上下文提示。
  * 收敛自两处手抄关键词对，避免引擎推进与 prompt 内容各自漂移。
  */
 

@@ -1,7 +1,7 @@
 # interview-new Go 后端（go-sqlite-backend 分支）
 
-原生 Go 单二进制后端，从 0 重构原 `api/*.ts`（Vercel/ECS Node）全部 API。
-前端 `src/` 零改动：路径、方法、状态码、JSON/SSE 契约逐条对齐。
+原生 Go 单二进制后端，从 0 重构原 Node/TS API（旧实现已从仓库删除）。
+前端 `src/` 只经 HTTP `/api/*` 调用：路径、方法、状态码、JSON/SSE 契约逐条对齐。
 
 > 分支名沿用 `go-sqlite-backend`（历史），数据层已按部署目标改为 **PostgreSQL**：
 > 目标机是自有 ECS，库是现成的 PG。SQLite 版本留在 git 历史里（commit `6710c45`）。
@@ -23,7 +23,7 @@
 
 ## API 对照（原 TS → Go handler）
 
-| 路径 | 原文件 | Go |
+| 路径 | 原文件（已删除） | Go |
 |---|---|---|
 | /api/llm（topic/reply/feedback/analyze，SSE） | api/llm.ts + _lib/llmRoute | internal/httpapi/llm.go + internal/llmroute |
 | /api/asr、/api/asr-token | api/asr.ts | internal/httpapi/voice.go |
@@ -140,4 +140,5 @@ DATABASE_URL=... bash backend/deploy/rollback.sh --yes
 环境变量与原仓库一致（DEEPSEEK_* / STEPFUN_* / ALIPAY_* / SETTINGS_ADMIN_TOKEN / DATABASE_URL），
 另加 LISTEN_ADDR（默认 :3000）、READ_POOL_SIZE（4-6）。
 设置页 `.runtime-config.json` 覆盖层行为不变（0600、原子 rename、空串回落 env）；
+用户配置页只有 LLM 文本 / 语音，支付宝、数据库、安全令牌在管理后台 `/admin`（API `scope=admin`）。
 数据库连接串改动需重启（连接池在启动时建立）。

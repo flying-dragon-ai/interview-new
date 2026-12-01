@@ -26,6 +26,20 @@ export interface SetupFormProps {
   initialFormat?: InterviewFormat;
 }
 
+/** 液态玻璃：把指针位置写入 CSS 变量，只触发该卡片的合成，不引起重渲染。 */
+const trackGlassHighlight = (e: React.PointerEvent<HTMLElement>) => {
+  if (e.pointerType === 'touch') return;
+  const el = e.currentTarget;
+  const rect = el.getBoundingClientRect();
+  el.style.setProperty('--glass-x', `${((e.clientX - rect.left) / rect.width) * 100}%`);
+  el.style.setProperty('--glass-y', `${((e.clientY - rect.top) / rect.height) * 100}%`);
+};
+
+const resetGlassHighlight = (e: React.PointerEvent<HTMLElement>) => {
+  e.currentTarget.style.setProperty('--glass-x', '18%');
+  e.currentTarget.style.setProperty('--glass-y', '0%');
+};
+
 const SetupForm: React.FC<SetupFormProps> = ({ onStart, initialFormat = 'lgd' }) => {
   const [company, setCompany] = useState('');
   const [jobTitle, setJobTitle] = useState('');
@@ -133,7 +147,7 @@ const SetupForm: React.FC<SetupFormProps> = ({ onStart, initialFormat = 'lgd' })
               {candidates.map((c) => {
                 return (
                   <div key={c.id} className="persona-cell">
-                    <div className="persona-option" data-active="false">
+                    <div className="persona-option" data-active="false" onPointerMove={trackGlassHighlight} onPointerLeave={resetGlassHighlight}>
                       <span className="persona-avatar" aria-hidden="true">{c.name.slice(0, 1)}</span>
                       <strong>{c.name}</strong>
                       <span>{c.persona.traits.slice(0, 2).join(' · ')}</span>
@@ -156,7 +170,7 @@ const SetupForm: React.FC<SetupFormProps> = ({ onStart, initialFormat = 'lgd' })
             const active = effectiveInterviewers.some((x) => x.id === i.id);
             return (
               <div key={i.id} className="persona-cell">
-                <button type="button" onClick={() => toggleInterviewer(i.id)} aria-pressed={active} data-active={active} className="persona-option">
+                <button type="button" onClick={() => toggleInterviewer(i.id)} aria-pressed={active} data-active={active} className="persona-option" onPointerMove={trackGlassHighlight} onPointerLeave={resetGlassHighlight}>
                   <span className="persona-avatar" aria-hidden="true">{i.name.slice(0, 1)}</span>
                   <strong>{i.name}</strong><span>{i.title}</span><small>{i.archetype} · {i.yearsExperience} 年经验</small><span className="persona-check" aria-hidden="true">{active ? '✓' : ''}</span>
                 </button>

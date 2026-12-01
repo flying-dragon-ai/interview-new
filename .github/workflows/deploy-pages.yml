@@ -1,8 +1,8 @@
 name: Build and Deploy to GitHub Pages
 
 # 纯 UI 预览备用入口：仅手动触发（workflow_dispatch）。
-# Pages 只承载静态产物，api/ 不存在；prepare-pages.mjs 把入口改写为跳转到正式域名。
-# 公网正式落点是 Vercel + 自有域名（见 docs/deploy/vercel.md）。
+# Pages 只承载静态产物，不含 API；prepare-pages.mjs 把入口改写为跳转到正式域名。
+# 公网正式落点是 ECS + 自有域名（见 docs/deploy/ecs.md）。
 
 on:
   workflow_dispatch:

@@ -1,6 +1,6 @@
 -- ============================================================
 -- interview-new Go 后端 · PostgreSQL 初始 schema（v1.0）
--- 由 db/migration-v0.7.sql → v0.7.1-wallet → v0.8-format → v0.9-pay(+v0.9.1)
+-- 合并 v0.7 → v0.7.1-wallet → v0.8-format → v0.9-pay(+v0.9.1) 的最终 schema
 -- 合并而来；全新数据库，不再保留 PG 时代的 legacy 表与漂移适配。
 -- 与 SQLite 版本的差异：JSONB / BOOLEAN / NUMERIC / TIMESTAMPTZ 用原生类型，
 -- 金额一律 NUMERIC(12,2)（Go 层按定点字符串读写，禁止浮点比较）。

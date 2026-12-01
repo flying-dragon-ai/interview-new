@@ -5,6 +5,7 @@ import {
   tickPhase,
   advancePhaseByKeyword,
   skipAiIntro,
+  skipReading,
   currentPhase,
   currentOpeningSpeaker,
   defaultOpeningOrder,
@@ -30,8 +31,8 @@ const config: PhaseConfig = {
   openingOrder: ['a1', 'a2', 'user'],
 };
 
-test('PRD 5.: 群面四阶段时长（审题3min/自我介绍每人1min共4min/自由讨论15min/总结3min）', () => {
-  assert.equal(LGD_PHASES[0].durationMs, 3 * 60 * 1000);
+test('PRD 5.: 群面四阶段时长（审题30s/自我介绍每人1min共4min/自由讨论15min/总结3min）', () => {
+  assert.equal(LGD_PHASES[0].durationMs, 30 * 1000);
   assert.equal(LGD_PHASES[1].durationMs, 4 * 60 * 1000);
   assert.equal(LGD_PHASES[2].durationMs, 15 * 60 * 1000);
   assert.equal(LGD_PHASES[3].durationMs, 3 * 60 * 1000);
@@ -114,6 +115,28 @@ test('一键跳过 AI 自我介绍：直接进入自由讨论', () => {
 
 test('默认真人先做自我介绍', () => {
   assert.deepEqual(defaultOpeningOrder(['c1', 'c2', 'c3']), ['user', 'c1', 'c2', 'c3']);
+});
+
+test('手动关闭审题：READING → INTRO，产生 skip_reading 事件', () => {
+  const state = initPhaseEngine(0, 'lgd', config);
+  const res = skipReading(state, 500, 'lgd', config, 0);
+  assert.equal(res.changed, true);
+  assert.equal(currentPhase(res.state, 'lgd', config).id, 'INTRO');
+  assert.equal(res.events[0].event_type, 'stage_change');
+  assert.equal(res.events[0].metadata?.reason, 'skip_reading');
+});
+
+test('不足 1 分钟的阶段不产生「还有 1 分钟」提醒', () => {
+  const cfg: PhaseConfig = { durationsMs: { READING: 30_000 } };
+  const state = initPhaseEngine(0, 'lgd', cfg);
+  for (const now of [0, 5_000, 15_000, 29_000]) {
+    const res = tickPhase(state, now, 'lgd', cfg, 0);
+    assert.equal(
+      res.events.some((e) => e.event_type === 'time_warning'),
+      false,
+      `READING 30s 在 ${now}ms 不应提醒还有 1 分钟`
+    );
+  }
 });
 
 test('阶段结束前 1 分钟提醒 + 自由讨论最后 3 分钟收尾提示', () => {

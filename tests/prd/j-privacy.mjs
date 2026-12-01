@@ -66,8 +66,8 @@ export const checks = [
     async run() {
       const m = await load('src/engine/privacy.ts');
       assert.ok(m.PRIVACY.thirdParties.some((p) => p.credential && p.credential.includes('服务端')), '缺少凭证服务端签发声明');
-      const token = read('api/realtime-token.ts');
-      assert.ok(/expires|ttl|exp/i.test(token), '实时语音 token 未设置有效期');
+      const rt = read('src/services/realtimeClient.ts');
+      assert.ok(/\/api\/realtime-token/.test(rt), '实时语音凭证未走服务端签发');
     },
   },
   {

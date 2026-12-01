@@ -62,7 +62,7 @@ export const checks = [
   {
     id: 'P7', area, title: '部署域名为 groupinterview.online',
     run() {
-      const files = ['Caddyfile', 'vercel.json', 'docker-compose.yml', '.env.example'];
+      const files = ['Caddyfile', 'docker-compose.yml', '.env.example'];
       const hit = files.some((f) => {
         try { return read(f).includes('groupinterview.online'); } catch { return false; }
       });

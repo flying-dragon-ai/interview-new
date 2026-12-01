@@ -1,5 +1,7 @@
 # 实时语音对话模块排查报告
 
+> 历史记录：文中 `server/*`、`scripts/acceptance.mjs` 等旧实现已删除；现行后端为 `backend/`（Go），前端契约不变。
+
 > 结论先行：实时语音（StepFun Realtime 全双工）**不是一处坏掉，而是四处**——两处让它
 > 根本进不去，两处让它在失败后不肯承认。全部已在本次改动里修掉，并留了离线回归。
 >
@@ -151,10 +153,7 @@ Vercel 上 `api/realtime-token` 会正常签凭证（key 配了的话），但 `
 离线（无需任何 key）：
 
 ```bash
-node --test tests/realtime-diagnosis.test.ts
-node --test tests/realtime-client.test.ts tests/realtime-voice-router.test.ts tests/realtime-proxy.test.ts
-node scripts/acceptance.mjs     # voice_probe_routed / realtime_capability_probe /
-                                # realtime_mode_degrade / realtime_status_wiring / realtime_ws_signal
+node --test tests/realtime-client.test.ts tests/realtime-voice-router.test.ts
 ```
 
 `tests/realtime-diagnosis.test.ts` 用 stub fetch 覆盖三种上游：

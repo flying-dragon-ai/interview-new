@@ -105,6 +105,9 @@
 
 ### 2.6 把值填进环境变量
 
+支付宝配置只允许管理员维护：页面上的「配置」只有 LLM 文本与语音，
+管理后台在 `/admin`（需服务端 `SETTINGS_ADMIN_TOKEN` 或本机 / 内网访问）。
+
 在服务器（或本地 `.env.local`）里填这几项，其余留空即可：
 
 ```
@@ -133,14 +136,13 @@ ALIPAY_GATEWAY=https://openapi-sandbox.dl.alipaydev.com/gateway.do
 
 | 文件 | 作用 |
 | --- | --- |
-| `api/_lib/alipay.ts` | 支付宝网关协议：RSA2 签名、异步通知验签、生成支付表单、调查单/退款/关单 |
-| `api/_lib/payCatalog.ts` | **商品与价格**（改这里） |
-| `api/_lib/payStore.ts` | 订单落库、通知去重、幂等状态迁移 |
-| `api/pay.ts` | 统一入口，按 `?action=` 分发 |
-| `db/migration-v0.9-pay.sql` | 建表 SQL（服务端首次调用会自动建，手工跑也行） |
+| `backend/internal/pay/alipay.go` | 支付宝网关协议：RSA2 签名、异步通知验签、生成支付表单、调查单/退款/关单 |
+| `backend/internal/pay/catalog.go` | **商品与价格**（改这里） |
+| `backend/internal/httpapi/pay*.go` | 订单落库、通知去重、幂等状态迁移、统一入口 `?action=` 分发 |
+| `backend/internal/db/migrations/0001_init.sql` | 建表 SQL（Go 后端启动时自动执行） |
 | `src/pay.ts` | 前端客户端：下单、提交表单、查单、轮询等支付结果 |
 | `src/components/PayModal.tsx` | 购买弹窗 |
-| `tests/pay.test.ts` | 24 条测试：签名往返、篡改必失败、金额定点比较、端点行为 |
+| `backend/internal/pay/alipay_test.go` | 签名往返、篡改必失败、金额定点比较、端点行为 |
 
 ### 3.2 接口一览
 
@@ -182,13 +184,13 @@ if (PAID_STATUSES.has(tradeStatus) && !isRefundEvent) {
 
 ## 4. 改商品和价格
 
-打开 `api/_lib/payCatalog.ts`，改 `DEFAULT_CATALOG`：
+打开 `backend/internal/pay/catalog.go`，改 `defaultCatalog`：
 
-```ts
-export const DEFAULT_CATALOG: PaySku[] = [
-  { sku: 'practice_5',  subject: '群面模拟 5 场',  amount: '9.90',  description: '...' },
-  { sku: 'practice_20', subject: '群面模拟 20 场', amount: '29.90', description: '...' },
-];
+```go
+var defaultCatalog = [...]Sku{
+	{SKU: "practice_5", Subject: "群面模拟 5 场", Amount: "9.90", Description: "..."},
+	{SKU: "practice_20", Subject: "群面模拟 20 场", Amount: "29.90", Description: "..."},
+}
 ```
 
 规则：
@@ -257,7 +259,7 @@ curl http://localhost:5173/api/pay?action=catalog
 | 收银台报「订单金额与签约不符」 | 签约的产品码不是 `FAST_INSTANT_TRADE_PAY` | 确认签的是「AI 网页应用收款 / 网站支付」 |
 | 通知一直重发 | 你的接口没回纯文本 `success` | 看服务端日志，`handleNotify` 里 `fail(reason)` 会打原因 |
 | 通知回 `fail` 但日志说 `order not found` | 下单和通知不是同一个库 | 检查 `DATABASE_URL` 是否指向同一实例 |
-| 点「购买次数」提示未配置 | 环境变量没生效 | 重启服务；Vercel 要重新部署 |
+| 点「购买次数」提示未配置 | 环境变量没生效 | 重启服务（或重新部署镜像） |
 | 支付页白屏 | 前端把表单 HTML 当 URL 跳转了 | 必须用 `submitPaymentForm()`，不能 `location.href` |
 | `ALIPAY_NOT_CONFIGURED` 503 | 三项必填缺一 | 补齐 `ALIPAY_APP_ID` / `ALIPAY_PRIVATE_KEY` / `ALIPAY_PUBLIC_KEY` |
 
@@ -279,12 +281,12 @@ curl http://localhost:5173/api/pay?action=catalog
 本机 `node_modules` 是 pnpm 12 装的（store `v11`），而本机所有 pnpm 版本只认 `v10`，
 `pnpm add` 一律 `ERR_PNPM_UNEXPECTED_STORE`，装不进新依赖。
 
-所以改成用 Node 内置 `node:crypto` 直接实现网关协议——协议本身很小
+所以改用 Go 标准库 `crypto/rsa` + `crypto/sha256` 直接实现网关协议——协议本身很小
 （排序拼串 + SHA256withRSA + base64），少一个运行时依赖，也少一条供应链面。
-正确性由 `tests/pay.test.ts` 兜底：签名/验签自洽往返、篡改任一字段必失败、
-与 `node:crypto` 直接签名逐字节一致。
+正确性由 `backend/internal/pay/alipay_test.go` 兜底：签名/验签自洽往返、篡改任一字段必失败、
+与 `crypto/rsa` 直接签名逐字节一致。
 
-等工具链修好想换回 SDK 也可以，`api/_lib/alipay.ts` 是唯一需要替换的文件，
+等工具链修好想换回 SDK 也可以，`backend/internal/pay/alipay.go` 是唯一需要替换的文件，
 对外接口（`buildPagePayForm` / `callGateway` / `verifyNotifySign`）保持不变即可。
 
 ---
@@ -402,11 +404,10 @@ curl -i -X POST https://www.groupinterview.online/api/agent/interview \
 
 | 文件 | 作用 |
 | --- | --- |
-| `api/_lib/agentPay.ts` | 402 协议：预下单、凭证验证、Payment-Proof 解析、请求指纹 |
-| `api/_lib/agentInterview.ts` | 业务实现：校验 → 402 → 验证 → 跑模拟 → 回放 |
-| `api/pay.ts` | 统一入口，`action=agent-interview` 分发（Vercel 12 函数上限） |
-| `tests/agent-pay.test.ts` | 15 条测试：配置、指纹、凭证解析、四条端点主路径 |
+| `backend/internal/pay/agent.go` | 402 协议：预下单、凭证验证、Payment-Proof 解析、请求指纹 |
+| `backend/internal/httpapi/agent.go` | 业务实现：校验 → 402 → 验证 → 跑模拟 → 回放 |
+| `backend/internal/httpapi/pay_admin.go` | 统一入口，`action=agent-interview` 分发 |
+| `backend/internal/pay/agent_test.go` | 配置、指纹、凭证解析、端点主路径 |
 
-> 为什么不是独立文件：`api/` 下每个 `.ts` 都是一个 Vercel 函数，Hobby 档上限 12 个。
-> 对外路径仍是 `/api/agent/interview`，Vercel 走 `vercel.json` rewrite，
-> 本地 dev / ECS 走路由表 + `actionOf()` 按 URL 识别。
+> `agent-interview` 仍复用 `/api/pay` 的统一入口；Go 后端没有函数个数上限，
+> 对外路径仍是 `/api/agent/interview`，由 `internal/httpapi/router.go` 路由到统一 handler。

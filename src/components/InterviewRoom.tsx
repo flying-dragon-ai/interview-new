@@ -45,6 +45,8 @@ export interface InterviewRoomProps {
   speakingId?: string | null;
   /** 真人是否已说完自我介绍（显示「跳过 AI 自我介绍」） */
   canSkipAiIntro?: boolean;
+  /** 手动关闭审题，直接进入自我介绍 */
+  onSkipReading: () => void;
   /** 正在录音（按键说话） */
   listening?: boolean;
   /** 实时识别中的半成品文本 */
@@ -151,6 +153,7 @@ const InterviewRoom: React.FC<InterviewRoomProps> = (props) => {
     speakingRight, inputMode, thinking, streaming,
     muted, cameraOn, textInputOpen, degraded, speakingId, canSkipAiIntro, listening, partialText,
     onSend, onBargeIn, onVoiceInput, onTyping, onToggleMute, onToggleCamera, onToggleTextInput, onEnd, onViewTopic, onSkipAiIntro,
+    onSkipReading,
   } = props;
   const [draft, setDraft] = React.useState('');
   const [mobilePanelOpen, setMobilePanelOpen] = React.useState(false);
@@ -272,7 +275,15 @@ const InterviewRoom: React.FC<InterviewRoomProps> = (props) => {
             <div className="reading-card">
               <div className="reading-top"><span>审题</span><time aria-label="审题剩余时间">{formatCountdown(phase.remainingMs)}</time></div>
               <h2>本场讨论题目</h2><p className="reading-question">{topic}</p>
-              <p className="reading-note">请先阅读题目，倒计时结束后自动进入自我介绍。</p>
+              <p className="reading-note">请先阅读题目，倒计时结束后自动进入自我介绍；也可手动关闭审题。</p>
+              <button
+                type="button"
+                className="glass-btn-primary reading-close mt-4 px-4 py-2 text-sm"
+                onClick={onSkipReading}
+                data-testid="reading-close"
+              >
+                关闭审题，进入自我介绍
+              </button>
             </div>
           </section>
         )}

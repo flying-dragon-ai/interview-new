@@ -116,13 +116,15 @@ test('C9: 前端 0 key——客户端代码无任何密钥字面量或 key 读�
   }
 });
 
-test('C9: 服务端 key 仅经 env 读取（api/_lib）', () => {
-  const llm = read('api/_lib/llm.ts');
-  assert.ok(/process\.env\.DEEPSEEK_API_KEY/.test(llm));
+test('C9: 服务端 key 仅经配置快照读取（backend/）', () => {
+  const cfg = read('backend/internal/config/config.go');
+  assert.ok(/DEEPSEEK_API_KEY/.test(cfg) && /STEPFUN_API_KEY/.test(cfg), '配置白名单缺少 key');
+  const llm = read('backend/internal/llm/client.go');
+  assert.ok(/DEEPSEEK_API_KEY/.test(llm));
   assert.ok(!/sk-[A-Za-z0-9]{20,}/.test(llm), 'LLM 客户端含硬编码 key');
-  const stepfun = read('api/_lib/stepfun.ts');
-  assert.ok(/process\.env\.STEPFUN_API_KEY/.test(stepfun));
-  assert.ok(!/sk-[A-Za-z0-9]{20,}/.test(stepfun));
+  const voice = read('backend/internal/httpapi/voice.go');
+  assert.ok(/STEPFUN_API_KEY/.test(voice));
+  assert.ok(!/sk-[A-Za-z0-9]{20,}/.test(voice));
 });
 
 test('4.1.9: 隐私政策覆盖数据用途/期限/第三方 API（DeepSeek/StepFun）', () => {

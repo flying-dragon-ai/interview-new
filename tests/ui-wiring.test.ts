@@ -138,10 +138,12 @@ test('M7-P2: onUserVadStart 调用了 bargeIn 且取消了挂起调度（≤300m
   assert.ok(/user_barge_in_realtime/.test(vadBlock), '未登记 user_barge_in_realtime 打断事件');
 });
 
-test('M7-P2: realtime-token 端点与 503 降级契约（fallback: push-to-talk）', () => {
-  const api = read('api/realtime-token.ts');
-  assert.ok(/issueToken\('realtime'\)/.test(api), '未签发 realtime 凭证');
-  assert.ok(/503/.test(api) && /fallback: 'push-to-talk'/.test(api), '缺少 503 + fallback 降级契约');
+test('M7-P2: realtime-token 端点与不可用降级契约（fallback: push-to-talk）', () => {
+  const client = read('src/services/realtimeClient.ts');
+  assert.ok(/\/api\/realtime-token/.test(client), '未请求 realtime 凭证端点');
+  assert.ok(/RealtimeUnavailableError/.test(client), '缺少不可用降级');
+  const probe = read('src/engine/deviceCheck.ts');
+  assert.ok(/\/api\/realtime-token/.test(probe), '设备检测未探测 realtime 凭证');
 });
 
 test('M7-P2: StepFun 专有事件名只允许出现在适配层（供应商边界）', () => {
@@ -168,10 +170,10 @@ test('M7-P2: StepFun 专有事件名只允许出现在适配层（供应商边�
   }
 });
 
-test('M7-P2: dev WS 代理挂载（浏览器无法设 Authorization 头 → 服务端代理）', () => {
-  const localApi = read('server/local-api.ts');
-  assert.ok(/realtime-proxy/.test(localApi) && /upgrade/.test(localApi), 'local-api 未挂载 realtime WS 代理');
-  const proxy = read('server/realtime-proxy.ts');
-  assert.ok(/Authorization: `Bearer/.test(proxy), '代理未持 key 连上游');
-  assert.ok(/verifyToken/.test(proxy), '代理未校验短时凭证');
+test('M7-P2: dev /api 代理挂载（含 WebSocket，Go 后端负责上游鉴权）', () => {
+  const vite = read('vite.config.ts');
+  assert.ok(/proxy:/.test(vite) && /'\/api'/.test(vite), 'Vite 未挂载 /api 代理');
+  assert.ok(/ws:\s*true/.test(vite), '/api 代理未开启 WebSocket');
+  const client = read('src/services/realtimeClient.ts');
+  assert.ok(/\/api\/realtime/.test(client), '前端未走同源 /api/realtime');
 });

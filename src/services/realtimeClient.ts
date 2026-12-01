@@ -169,7 +169,7 @@ export class RealtimeClient {
     const cfg = (await res.json()) as {
       token: string;
       model: string;
-      /** 服务端声明这台部署有没有 WS 代理（Vercel 等 serverless 为 unavailable） */
+      /** 服务端声明这台部署有没有 WS 代理（无长连接的部署为 unavailable） */
       ws?: 'proxy' | 'unavailable';
     };
     // 凭证有效但本机没有 WS 代理：直接判不可用，别浪费两次建连 + 退避

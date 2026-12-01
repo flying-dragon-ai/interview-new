@@ -179,7 +179,7 @@ type InterviewReport struct {
 	CreatedAt    string                     `json:"created_at,omitempty"`
 }
 
-// ---- prompt 载荷（api/_lib/prompts.ts）----
+// ---- prompt 载荷 ----
 
 type HistoryItem struct {
 	SenderID   string `json:"senderId"`

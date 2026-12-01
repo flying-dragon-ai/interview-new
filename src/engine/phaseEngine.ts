@@ -3,7 +3,7 @@ import type { GameEvent, InterviewFormat, PhaseDef, PhaseId } from '../types.ts'
 /**
  * 双模式阶段引擎（PRD 5. / 6.）
  *
- * 群面：审题 3min → 自我介绍 每人 1min（共 4min）→ 自由讨论 15min → 总结陈词 3min
+ * 群面：审题 30s → 自我介绍 每人 1min（共 4min）→ 自由讨论 15min → 总结陈词 3min
  * 单面：自我介绍 1min → 面试官问答 8-10min → 反问 2min
  *
  * - 倒计时是阶段推进的主信号，到点强制切换
@@ -33,9 +33,9 @@ export const LGD_PHASES: PhaseDef[] = [
     order: 1,
     label: '审题',
     promptPhase: '审题阶段（阅读题目，暂不发言）',
-    durationMs: 3 * 60 * 1000,
+    durationMs: 30 * 1000,
     allowSpeech: false,
-    description: '阅读题目，暂不发言。3 分钟后自动进入自我介绍。',
+    description: '阅读题目，暂不发言。30 秒后自动进入自我介绍，也可手动关闭审题。',
   },
   {
     id: 'INTRO',
@@ -301,8 +301,8 @@ export function tickPhase(
     );
   }
 
-  // 4) 结束前 1 分钟提醒
-  if (!state.warned && remaining <= WARNING_MS) {
+  // 4) 结束前 1 分钟提醒（阶段本身不足 1 分钟时不提醒，避免开局就喊“还有 1 分钟”）
+  if (def.durationMs > WARNING_MS && !state.warned && remaining <= WARNING_MS) {
     next = { ...next, warned: true };
     events.push(
       makeEvent('time_warning', 'host', 'all', at, {
@@ -341,6 +341,34 @@ export function skipAiIntro(
   return {
     state: next,
     events: [stageChangeEvent(defs[nextIndex], now - sessionStartAt, { reason: 'skip_ai_intro', from: def.id })],
+    changed: true,
+  };
+}
+
+/** 手动关闭审题：立即进入自我介绍（与倒计时到点走同一条阶段切换路径） */
+export function skipReading(
+  state: PhaseState,
+  now: number,
+  format?: InterviewFormat,
+  config?: PhaseConfig,
+  sessionStartAt: number = now
+): TickResult {
+  if (state.finished) return { state, events: [], changed: false };
+  const fmt = format ?? state.format;
+  const defs = getPhaseDefs(fmt, config);
+  const def = defs[Math.min(state.phaseIndex, defs.length - 1)];
+  if (def.id !== 'READING') return { state, events: [], changed: false };
+  const nextIndex = Math.min(state.phaseIndex + 1, defs.length - 1);
+  const next: PhaseState = {
+    ...state,
+    phaseIndex: nextIndex,
+    phaseStartedAt: now,
+    warned: false,
+    wrapped: false,
+  };
+  return {
+    state: next,
+    events: [stageChangeEvent(defs[nextIndex], now - sessionStartAt, { reason: 'skip_reading', from: def.id })],
     changed: true,
   };
 }

@@ -13,10 +13,10 @@
 | Provider 内层 | `src/wallet/ParaWalletProviderInner.tsx` | ParaProvider + wagmi；`chains: [monadTestnet, monad]`（首位即默认链）；懒加载独立 chunk（~650KB gzip，仅在配置后拉取） |
 | UI | `src/components/WalletButton.tsx` | 连接/地址 chip/Monad Testnet 徽标/复制/断开 |
 | 入口 | `src/main.tsx` | `<ParaWalletProvider><App/></ParaWalletProvider>` |
-| 透传 | `src/App.tsx` → `src/api.ts` → `api/session.ts` | `wallet_address` 随会话入库；非法格式 400 |
-| 服务端工具 | `api/_lib/wallet.ts` | 地址校验/归一化（与前端正则一致，有测试看守） |
-| 迁移 | `db/migration-v0.7.1-wallet.sql` | `sessions.wallet_address VARCHAR(42)` + 索引；幂等 |
-| 测试 | `tests/wallet-identity.test.ts` | 16 用例：推导/校验/三档 schema 回退/接线静态断言 |
+| 透传 | `src/App.tsx` → `src/api.ts` → `backend/internal/httpapi/session.go` | `wallet_address` 随会话入库；非法格式 400 |
+| 服务端校验 | `backend/internal/httpapi/session.go`（`walletRe`） | 地址归一化 + 0x40 位十六进制校验 |
+| 迁移 | `backend/internal/db/migrations/0001_init.sql` | `sessions.wallet_address` + 索引；启动时自动执行 |
+| 测试 | `backend/internal/httpapi/handlers_test.go` | 地址校验 / 会话过滤 / 支付钱包入参 |
 
 行为要点：
 - **未配置 Para key**：钱包 UI 不渲染，应用保持免登录匿名可用（与现状一致），主 bundle 仅 +5KB。
@@ -40,8 +40,7 @@ para keys create -n lgd-dev --display-name "LGD Simulator (dev)"
 #    只取 public key 写入 .env.local（secret 永不入前端、不入 git）：
 #    VITE_PARA_API_KEY=<public-key>
 
-# 4. 执行数据库迁移（在已跑过 migration-v0.7.sql 的库上）
-psql "$DATABASE_URL" -f db/migration-v0.7.1-wallet.sql
+# 4. 数据库迁移：Go 后端启动时自动执行 backend/internal/db/migrations，无需手工 psql
 
 # 5. 验证
 pnpm dev           # 打开应用 → 连接钱包 → 完成一场练习 → 地址入库
@@ -51,7 +50,7 @@ para doctor        # 集成体检（报 0 错误为准）
 ## 上线切换（BETA → PRODUCTION）
 
 1. `para config set --local defaultEnvironment prod`（写入 `.pararc`，提交）
-2. `para keys create -n lgd-prod --display-name "LGD Simulator (prod)"`，prod public key 配到 Vercel 环境变量
+2. `para keys create -n lgd-prod --display-name "LGD Simulator (prod)"`，prod public key 配到构建环境变量
 3. `src/wallet/ParaWalletProviderInner.tsx` 中 `Environment.BETA` → `Environment.PRODUCTION`
 4. `PARA_ENVIRONMENT=prod para doctor` 复查
 5. 主网上线时把 `chains` 调整为 `[monad, monadTestnet]`（首位 = 默认链），并更新 `.monskills` 为 `chain=monad`

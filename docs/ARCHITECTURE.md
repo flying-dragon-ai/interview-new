@@ -1,7 +1,7 @@
 # 架构说明
 
 > 本文描述运行拓扑与模块边界。目录职责见 [README](../README.md) 的「项目结构」；
-> 部署落地见 [deploy/vercel.md](deploy/vercel.md) 与 [deploy/ecs.md](deploy/ecs.md)。
+> 部署落地见 [deploy/ecs.md](deploy/ecs.md) 与 [deploy/github-pages.md](deploy/github-pages.md)。
 
 ## 1. 运行拓扑
 
@@ -9,14 +9,12 @@
 浏览器（React 19 SPA，Vite 构建）
   │  同源 /api/*（SSE 流式 + JSON）          /api/realtime（WebSocket upgrade）
   ▼                                          ▼
-服务端（二选一，同一套 api/*.ts handler）
-  ├─ Vercel Functions（hkg1，vercel.json 路由重写，12 函数上限）
-  └─ ECS 容器（server/prod-api.ts，Node 24 原生类型擦除直跑 .ts；Caddy 反代 + TLS）
+Go 后端（backend/，单二进制；Caddy 反代 + TLS）
   │
-  ├─ OpenAI 兼容 LLM 端点（Moonshot / MiniMax / StepFun / DeepSeek / 自定义，api/_lib/llmRoute.ts 路由）
+  ├─ OpenAI 兼容 LLM 端点（Moonshot / MiniMax / StepFun / DeepSeek / 自定义，internal/llmroute 路由）
   ├─ StepFun（ASR / TTS 短时凭证签发；Realtime 全双工 WSS 代理）
-  ├─ PostgreSQL（阿里云 RDS；DATABASE_URL，pg Pool）
-  └─ 支付宝开放平台（AI 付 / 网页收款，api/_lib/alipay.ts 签名）
+  ├─ PostgreSQL（DATABASE_URL，pgx 连接池）
+  └─ 支付宝开放平台（AI 付 / 网页收款，internal/pay 签名）
 
 浏览器本地（0 字节上传）
   ├─ MediaPipe FaceLandmarker（Web Worker，public/vision/ 模型与 wasm 同源分发）
@@ -24,24 +22,22 @@
   └─ 链上证书铸造（viem/wagmi → contracts/InterviewCertificate.sol，src/onchain/）
 ```
 
-本地开发：`pnpm dev` 起 Vite（3000 端口），`server/local-api.ts` 以 dev 中间件挂载同一套
-`api/*.ts` handler（`ssrLoadModule` 加载），`.env.local` / 设置页运行时配置提供密钥。
+本地开发：Go 后端默认监听 `:3000`；`pnpm dev` 起 Vite（`:5173`），把 `/api/*`（含 WebSocket）
+反向代理到 `VITE_API_PROXY`（默认 `http://127.0.0.1:3000`）。前端仓库内没有服务端实现。
 
 ## 2. 模块边界
 
 | 目录 | 职责 | 关键模块 |
 |---|---|---|
 | `src/components/` | 页面组件（四状态：配置/设备检测/房间/报告） | SetupForm · DeviceCheck · RoomStage · InterviewRoom · ReportView · SettingsModal · CertificateSection |
-| `src/engine/` | 纯逻辑，无 IO，前后端共享 | phaseEngine（四阶段倒计时）· turnTaking（发言权调度）· scoring / reportEngine（打分）· roster / roleSelector（角色）· privacy · deviceCheck · trajectory；scheduler / discussionPlan / panelTurn 为 PRD 参考实现，由 tests/prd 行为断言守护 |
+| `src/engine/` | 前端纯逻辑，无 IO | phaseEngine（四阶段倒计时）· turnTaking（发言权调度）· scoring / reportEngine（打分）· roster / roleSelector（角色）· privacy · deviceCheck · trajectory；scheduler / discussionPlan / panelTurn 为 PRD 参考实现，由 tests/prd 行为断言守护 |
 | `src/services/` | 浏览器 IO 与语音链路 | geminiService（/api/llm 客户端）· realtimeClient（StepFun Realtime）· voiceService / voiceLanes（realtime→Web Speech→文字降级）· echoSuppressor（全双工回声消除）· realtimeVoiceRouter |
 | `src/session/` | 会话编排 | sessionController（状态机）· sessionStore · saveQueue（落库队列）· useSession · transcript |
 | `src/data/` | 数据驱动内容 | topicBank（LGD 精选题库）· roleCards（12 张角色卡）· interviewerCards · llmProviders · avatars / avatarModels |
 | `src/vision/` | 摄像头本地分析 | visionClient（采样调度）· visionWorker（MediaPipe 推理，聚合特征 1Hz） |
 | `src/wallet/` · `src/onchain/` | Monad 身份与证书 | ParaWalletProvider · reportHash（报告哈希锚定）· abi / config |
-| `api/` | 服务端函数（Vercel 与 ECS 共用） | llm · asr · tts · realtime-token · session(s) · message · events · feedback · avatars · settings · pay；`_lib/` 为共享库（`_` 前缀不被 Vercel 识别为函数） |
-| `server/` | 非 Vercel 运行时 | local-api（Vite dev 插件）· prod-api（ECS 生产 HTTP 服务）· realtime-proxy（WSS 透传） |
+| `backend/` | Go 服务端（唯一后端实现） | `internal/httpapi` 路由 · `internal/llm` / `llmroute` / `prompts` · `internal/pay` · `internal/db` + migrations · `internal/config` 运行时配置 |
 | `contracts/` | Foundry 工程 | InterviewCertificate.sol（soulbound 证书 NFT）+ 测试 |
-| `db/` | SQL 迁移 | v0.7 / v0.7.1-wallet / v0.8-format / v0.9-pay |
 | `public/` | 静态资产 | avatars/3d/*.glb（13 个角色模型）· vision/（MediaPipe 模型 + wasm） |
 
 ## 3. 关键数据流
@@ -73,15 +69,16 @@ tests/privacy.test.ts 静态回归）。
 
 | 约束 | 实现 | 回归 |
 |---|---|---|
-| C9/D1：密钥仅存服务端 | api/_lib/runtimeConfig（设置页 > .env.local > 默认值）；前端 bundle 0 key | scripts/check-secrets.mjs · scripts/check-bundle.mjs |
-| D2：数据库凭据不入库 | DATABASE_URL 环境变量 | check-secrets |
+| C9/D1：密钥仅存服务端 | backend/internal/config（设置页 > 环境变量 > 默认值）；前端 bundle 0 key | scripts/check-secrets.mjs · scripts/check-bundle.mjs |
+| D2：数据库凭据不入库 | DATABASE_URL 环境变量 / 运行时配置只读展示 | check-secrets |
 | C3/C4：原始音视频不上传 | 视觉仅聚合特征；转写需明确同意 | tests/privacy.test.ts |
-| 设置页写保护 | SETTINGS_ADMIN_TOKEN；未设时仅本机/内网可写，Vercel 只读 | api/settings.ts |
-| 支付回调验签 | 支付宝 RSA2 验签 + seller 校验；退款/关单需 ALIPAY_ADMIN_TOKEN | api/_lib/alipay.ts · tests/pay.test.ts |
+| 配置可见性 | 用户配置页只有 LLM 文本 / 语音；支付宝、数据库、安全令牌仅在管理后台 `/admin`（API `?scope=admin`） | backend/internal/httpapi/settings.go · src/components/AdminPage.tsx |
+| 设置页写保护 | SETTINGS_ADMIN_TOKEN；未设时仅本机/内网可写；admin 范围未授权 403 | backend/internal/httpapi/settings.go |
+| 支付回调验签 | 支付宝 RSA2 验签 + seller 校验；退款/关单需 ALIPAY_ADMIN_TOKEN | backend/internal/pay |
 
 ## 5. 质量门
 
-`pnpm verify` = check:secrets → typecheck → test（393 用例）→ build（4096MB 堆保护）→ check:bundle（体积预算 + 产物 0 密钥）。
-另有 `pnpm test:prd`（177 条 PRD 一致性行为断言）与 `pnpm test:acceptance`（验收脚本）。
-CI（.github/workflows/ci.yml）逐项执行同一组门禁。
+`pnpm verify` = check:secrets → typecheck → test → build（4096MB 堆保护）→ check:bundle（体积预算 + 产物 0 密钥）。
+另有 `pnpm test:prd`（PRD 一致性行为断言）与 `pnpm test:e2e`（需 Go 后端在 `:3000`）。
+CI（.github/workflows/ci.yml）逐项执行同一组前端门禁；Go 后端另有独立 job。
 

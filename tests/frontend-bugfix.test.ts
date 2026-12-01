@@ -135,3 +135,10 @@ test('RoomStage / InterviewRoom：realtime 接管后退出录音态；打断与�
   assert.ok(/onClick=\{onVoiceInput\}/.test(room), '语音输入按钮仍复用 onBargeIn');
   assert.ok(/onTyping\?\.\(\)/.test(room), '文字输入未上报用户活动');
 });
+
+test('InterviewRoom：审题卡片提供手动关闭按钮并接到 controller.skipReading', () => {
+  const room = read('src/components/InterviewRoom.tsx');
+  const stage = read('src/components/RoomStage.tsx');
+  assert.ok(/data-testid="reading-close"/.test(room), '审题卡片缺少手动关闭按钮');
+  assert.ok(/onSkipReading=\{\(\) => controller\.skipReading\(\)\}/.test(stage), '关闭按钮未接到 controller');
+});

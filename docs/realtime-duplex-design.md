@@ -1,5 +1,7 @@
 # 多角色实时语音设计（StepFun Realtime）
 
+> 历史记录：文中 `server/realtime-proxy.ts` 已删除；Realtime WSS 代理现由 `backend/internal/realtime` 实现。
+
 本文说明群面模拟器如何在 StepFun Realtime 上做全双工、低延迟、可打断的多角色语音。
 实现对应：
 

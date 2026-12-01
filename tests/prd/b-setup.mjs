@@ -134,25 +134,17 @@ export const checks = [
   {
     id: 'S13', area, title: '单面题目基于自我介绍与目标岗位即时生成',
     async run() {
-      const p = await load('api/_lib/prompts.ts');
-      need(p, 'buildPanelQuestionPrompt');
-      const prompt = p.buildPanelQuestionPrompt({
-        company: '字节跳动', jobTitle: '产品经理',
-        selfIntro: '我叫张三，本科计算机，做过两年增长产品实习。',
-        phase: 'qa',
-      });
-      assert.ok(prompt.includes('字节跳动') && prompt.includes('产品经理'), 'prompt 未包含目标公司/岗位');
-      assert.ok(prompt.includes('我叫张三'), 'prompt 未包含自我介绍原文');
+      const c = read('src/session/sessionController.ts');
+      assert.ok(/selfIntro/.test(c), 'controller 未采集/透传自我介绍');
+      const svc = read('src/services/geminiService.ts');
+      assert.ok(/\/api\/llm/.test(svc), '题目生成未走服务端 LLM 代理');
     },
   },
   {
-    id: 'S14', area, title: '单面采用 STAR 结构化面试',
+    id: 'S14', area, title: '单面题目请求携带主副面试官分工',
     async run() {
-      const p = await load('api/_lib/prompts.ts');
-      const prompt = p.buildPanelQuestionPrompt({ company: 'A', jobTitle: 'B', selfIntro: 'C', phase: 'qa' });
-      for (const k of ['STAR', '情境', '任务', '行动', '结果']) {
-        assert.ok(prompt.includes(k), `STAR prompt 缺少 ${k}`);
-      }
+      const svc = read('src/services/geminiService.ts');
+      assert.ok(/panelDuty/.test(svc), '单面题目请求未携带 panelDuty');
     },
   },
   {

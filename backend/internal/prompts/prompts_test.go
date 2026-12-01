@@ -37,7 +37,7 @@ func analystCard() types.RoleCard {
 }
 
 func TestSystemPromptBytes(t *testing.T) {
-	// SHA-256 of the UTF-8 template literals evaluated by api/_lib/prompts.ts.
+	// SHA-256 of the prompt templates (ported from the retired TS backend; content unchanged).
 	for _, tt := range []struct{ name, prompt, hash string }{
 		{"base", SystemPromptBase, "7dc5ef58978388c57551af7e85990af899c7984bd22f3a614aa692b32d2e002b"},
 		{"host", HostSystemPrompt, "ef5aa15e73623751f9122e82fd8817a7f472a46d5ba6783dca7337a8c18153a9"},
