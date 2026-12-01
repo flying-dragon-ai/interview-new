@@ -6,7 +6,6 @@ export const REPORT_LOADING_TEXT = '面试官正在整理评估报告…';
 export const REPORT_LOADING_HINT = '规则引擎实算指标 + AI 语义分析 + 证据池生成';
 /** 目标生成时长（PRD：目标 ≤20 秒） */
 export const REPORT_TARGET_MS = 20000;
-export const REPORT_TIMEOUT_MS = 30000;
 
 /** 两种模式的考察核心（PRD 7.） */
 export const CORE_FOCUS: Record<InterviewFormat, string> = {

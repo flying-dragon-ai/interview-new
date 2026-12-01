@@ -240,7 +240,7 @@ func TestReadAlipayConfig(t *testing.T) {
 			values := maps.Clone(base)
 			values[tt.key] = tt.value
 			getenv := mapGetenv(values)
-			if ReadAlipayConfig(getenv) != nil || IsAlipayConfigured(getenv) {
+			if ReadAlipayConfig(getenv) != nil {
 				t.Fatal("invalid config reported as configured")
 			}
 			want := map[string]any{"configured": false, "appId": nil, "gateway": nil, "notifyUrl": nil, "returnUrl": nil, "sandbox": false}
@@ -252,7 +252,7 @@ func TestReadAlipayConfig(t *testing.T) {
 	t.Run("defaults", func(t *testing.T) {
 		getenv := mapGetenv(base)
 		got := ReadAlipayConfig(getenv)
-		if got == nil || !IsAlipayConfigured(getenv) || got.Gateway != "https://openapi.alipay.com/gateway.do" || got.SignType != "RSA2" || got.AppID != cfg.AppID {
+		if got == nil || got.Gateway != "https://openapi.alipay.com/gateway.do" || got.SignType != "RSA2" || got.AppID != cfg.AppID {
 			t.Fatal("required settings and defaults not loaded")
 		}
 		want := map[string]any{"configured": true, "appId": cfg.AppID, "gateway": cfg.Gateway, "notifyUrl": nil, "returnUrl": nil, "sandbox": false}

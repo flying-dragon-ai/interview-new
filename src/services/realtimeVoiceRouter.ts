@@ -149,10 +149,6 @@ export class RealtimeVoiceRouter {
     this.pool?.cancelAll();
   }
 
-  getPlaybackAnalyser(): AnalyserNode | null {
-    return this.pool?.getPlaybackAnalyser() ?? this.ear.getPlaybackAnalyser();
-  }
-
   dispose(): void {
     if (this.disposed) return;
     this.disposed = true;

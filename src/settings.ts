@@ -76,17 +76,6 @@ export interface SaveSettingsResult {
   entries: Record<string, SettingsEntry>;
 }
 
-export interface LlmProbeResult {
-  ok: boolean;
-  status?: number;
-  latencyMs?: number;
-  baseUrl?: string;
-  model?: string;
-  modelAvailable?: boolean | null;
-  models?: string[];
-  error?: string;
-}
-
 async function parseJson<T>(res: Response): Promise<T | null> {
   const text = await res.text();
   if (!text) return null;
@@ -139,16 +128,6 @@ export async function saveSettings(
   if (!res.ok || !data) {
     throw new Error(data?.message ?? data?.error ?? `保存失败（HTTP ${res.status}）`);
   }
-  return data;
-}
-
-export async function testLlm(token?: string): Promise<LlmProbeResult> {
-  const res = await fetch(`${API_BASE}/settings?action=test-llm`, {
-    method: 'POST',
-    headers: authHeaders(token),
-  });
-  const data = await parseJson<LlmProbeResult & { message?: string }>(res);
-  if (!data) throw new Error(`探活失败（HTTP ${res.status}）`);
   return data;
 }
 

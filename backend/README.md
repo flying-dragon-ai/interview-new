@@ -1,9 +1,9 @@
-# interview-new Go 后端（go-sqlite-backend 分支）
+# interview-new Go 后端
 
 原生 Go 单二进制后端，从 0 重构原 Node/TS API（旧实现已从仓库删除）。
 前端 `src/` 只经 HTTP `/api/*` 调用：路径、方法、状态码、JSON/SSE 契约逐条对齐。
 
-> 分支名沿用 `go-sqlite-backend`（历史），数据层已按部署目标改为 **PostgreSQL**：
+> 数据层已按部署目标改为 **PostgreSQL**：
 > 目标机是自有 ECS，库是现成的 PG。SQLite 版本留在 git 历史里（commit `6710c45`）。
 
 ## 架构硬约束（实现位置）

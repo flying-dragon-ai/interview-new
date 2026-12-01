@@ -118,8 +118,6 @@ export const checks = [
       assert.ok(/pickTopic\(/.test(form), '配置页未接题库选题');
       const room = read('src/components/RoomStage.tsx');
       assert.ok(/state\.topic/.test(room), '房间审题阶段未揭示题目');
-      const svc = await load('src/services/geminiService.ts');
-      need(svc, 'generateTopicStream');
     },
   },
   {

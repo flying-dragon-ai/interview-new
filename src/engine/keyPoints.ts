@@ -1,6 +1,6 @@
 /**
  * 题目核心要点提取（沿用现有正则规则，PRD 4.1.3：要点跟踪每要点 10 次保留）
- * 从 geminiService.ts / DiscussionPanel.tsx 双份实现收敛为单一模块。
+ * 从 geminiService 与旧房间组件的双份实现收敛为单一模块。
  */
 
 /** 从「核心要点」段提取 */

@@ -177,11 +177,6 @@ export class VoiceLanePool {
     return false;
   }
 
-  getPlaybackAnalyser(): AnalyserNode | null {
-    if (!this.activeVoiceId) return null;
-    return this.lanes.get(this.activeVoiceId)?.client.getPlaybackAnalyser() ?? null;
-  }
-
   drop(voiceId: string): void {
     const lane = this.lanes.get(voiceId);
     if (!lane) return;

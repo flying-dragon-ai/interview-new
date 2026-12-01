@@ -17,7 +17,7 @@ export const STEPFUN_VOICE_IDS: Record<string, string> = {
   voice_05: 'zhixingjiejie',      // 知性姐姐：结构化专业（战略顾问）
 };
 
-/** 原 3 角色性格文案（从 constants.ts 迁移，作为角色卡 legacy 字段保留） */
+/** 原 3 角色性格文案（从早期常量资产迁移，作为角色卡 legacy 字段保留） */
 const LEGACY_AGGRESSIVE =
   '强势控场型：开局倾向于抢占话语权。但在深入讨论环节，他会收敛锋芒，转而提出极具竞争力的战略观点，用数据或逻辑强力推动方案进展。';
 const LEGACY_STRUCTURED =
@@ -320,17 +320,6 @@ export function inferIndustry(jobTitle: string): string {
     if (keywords.some((k) => jt.includes(k.toLowerCase()))) return industry;
   }
   return 'internet';
-}
-
-/** 角色卡展示角色（兼容原 AGGRESSIVE / STRUCTURED / DETAIL 徽标与枢纽型逻辑） */
-export function cardDisplayRole(card: RoleCard): 'AGGRESSIVE' | 'STRUCTURED' | 'DETAIL' {
-  if (card.persona.conflict_level === 'high') return 'AGGRESSIVE';
-  if (card.persona.cooperation_level >= 0.7 || card.persona.leadership_tendency >= 0.75) return 'STRUCTURED';
-  return 'DETAIL';
-}
-
-export function findRoleCard(id: string): RoleCard | undefined {
-  return ROLE_CARDS.find((c) => c.id === id);
 }
 
 // ============================================================

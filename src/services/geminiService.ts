@@ -1,4 +1,4 @@
-import type { Message, RoleCard, FeedbackData, InterviewReport, InterviewFormat } from '../types';
+import type { Message, RoleCard, InterviewReport, InterviewFormat } from '../types';
 import { fetchWithTimeout } from './http.ts';
 import { readSseResponse } from './sse.ts';
 /**
@@ -76,44 +76,6 @@ async function postLlm<T>(body: Record<string, unknown>, timeoutMs = 25000): Pro
 
 /** 读取 SSE 流：onEvent(event, dataObj) */
 
-/** 按面试模式生成群面题目或单面提纲（SSE 透传）。 */
-export async function generateTopicStream(
-  company: string,
-  jobTitle: string,
-  onChunk: (chunk: string) => void,
-  options: { format?: InterviewFormat; topicType?: string; seed?: string } = {}
-): Promise<string> {
-  const res = await fetchWithTimeout(
-    `${API_BASE}/llm`,
-    {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        action: 'topic',
-        payload: { company, jobTitle, ...options },
-        stream: true,
-      }),
-    },
-    30000
-  );
-  if (!res.ok || !res.body) {
-    const text = await res.text().catch(() => '');
-    throw new Error(`题目生成失败: ${res.status} ${text}`);
-  }
-  let full = '';
-  await readSseResponse(res, (event, data) => {
-    if (event === 'delta' && typeof data.delta === 'string') {
-      full += data.delta;
-      onChunk(data.delta);
-    } else if (event === 'done' && typeof data.content === 'string') {
-      full = data.content;
-    } else if (event === 'error') {
-      throw new Error(String(data.message ?? 'LLM 流式错误'));
-    }
-  });
-  return full.trim() || '题目生成失败，请手动输入。';
-}
-
 /** 角色发言（voiceMode 时流式返回 content 增量 + emotion/target 元数据） */
 export async function generateAIReply(
   params: ReplyParams,
@@ -180,26 +142,6 @@ export async function generateAIReply(
   const { ok, data, error } = await postLlm<ReplyResult>({ action: 'reply', payload });
   if (!ok || !data) {
     throw new Error(error ?? '角色发言失败');
-  }
-  return data;
-}
-
-/** 旧 4 字段报告（PRD D.2：保留冗余展示） */
-export async function generateFeedback(
-  topic: string,
-  jobTitle: string,
-  history: Message[]
-): Promise<FeedbackData> {
-  const { ok, data, error } = await postLlm<FeedbackData>({
-    action: 'feedback',
-    payload: {
-      topic,
-      jobTitle,
-      history: history.map((m) => ({ senderId: m.senderId, senderName: m.senderName, content: m.content })),
-    },
-  });
-  if (!ok || !data) {
-    throw new Error(error ?? '反馈生成失败');
   }
   return data;
 }

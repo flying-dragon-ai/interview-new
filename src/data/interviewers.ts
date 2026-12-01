@@ -152,7 +152,3 @@ export function hostInterviewerFor(input: { company: string; jobTitle: string })
     bio: `${input.company} ${input.jobTitle} 方向的${base.title}，${base.yearsExperience} 年从业经验。${base.bio}`,
   };
 }
-
-export function findInterviewer(id: string): InterviewerCard | undefined {
-  return INTERVIEWERS.find((i) => i.id === id);
-}

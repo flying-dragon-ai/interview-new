@@ -22,7 +22,7 @@ func TestComputeRuleMetrics(t *testing.T) {
 			transcripts: reportFixture(),
 			want: ruleMetrics{
 				userMessageCount: 2, totalMessageCount: 4, userSpeakMs: 12000, totalSpeakMs: 18000,
-				voiceShareByTime: 67, voiceShareByCount: 50, speakingRateWpm: 300, responseCount: 2,
+				voiceShareByTime: 67, speakingRateWpm: 300, responseCount: 2,
 				pushDiscussionCount: 3, structureMarkerCount: 2, consensusCount: 1,
 				timeDistribution: []timeBucket{{0, 60}},
 			},
@@ -48,7 +48,7 @@ func TestComputeRuleMetrics(t *testing.T) {
 			},
 			want: ruleMetrics{
 				userMessageCount: 4, totalMessageCount: 5, userSpeakMs: 7920, totalSpeakMs: 8720,
-				voiceShareByTime: 91, voiceShareByCount: 80, fillerCount: 3, fillerRatio: 6.5, speakingRateWpm: 348,
+				voiceShareByTime: 91, fillerCount: 3, fillerRatio: 6.5, speakingRateWpm: 348,
 				interruptedCount: 3, interruptRecoveryMs: new(150001.0), responseCount: 1, pushDiscussionCount: 1,
 				structureMarkerCount: 6, questionCount: 4, inviteCount: 2, consensusCount: 1,
 				star: starFlags{true, true, true, true}, starCount: 4,

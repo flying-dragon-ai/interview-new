@@ -5,8 +5,8 @@
 //   - WriteDB：SetMaxOpenConns(1) + Go 层 sync.Mutex 串行化，配合组提交批量事务
 //   - 连接级参数：statement_timeout / idle_in_transaction_session_timeout / application_name
 //
-// 说明：本包从 SQLite 版本迁移而来。SQLite 的 WAL / mmap / cache_size / wal_autocheckpoint
-// 属于嵌入式引擎参数，PostgreSQL 由服务端统一管理，这里换成等价的会话级约束。
+// 说明：本包从早期的 SQLite 实现迁移而来；PostgreSQL 由服务端统一管理连接与缓存，
+// 这里只保留等价的会话级约束。
 package db
 
 import (

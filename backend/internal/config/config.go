@@ -183,9 +183,6 @@ type Snapshot struct {
 // Get 读取配置值（runtime 覆盖 > 基线环境 > 空串）。
 func (s *Snapshot) Get(key string) string { return s.values[key] }
 
-// Getenv 适配 func(string) string 注入点。
-func (s *Snapshot) Getenv(key string) string { return s.values[key] }
-
 // Store 管理快照的原子发布与持久化。
 type Store struct {
 	ptr      atomic.Pointer[Snapshot]

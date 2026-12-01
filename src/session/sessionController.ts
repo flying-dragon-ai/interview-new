@@ -368,10 +368,6 @@ export class SessionController {
     return this.realtime !== null && this.realtime.state === 'open';
   }
 
-  getRealtimePlaybackAnalyser(): AnalyserNode | null {
-    return this.router?.getPlaybackAnalyser() ?? this.realtime?.getPlaybackAnalyser() ?? null;
-  }
-
   async startUserAsr(onPartial: (text: string) => void, onFinal: (text: string) => void): Promise<void> {
     if (!this.voice || this.isRealtimeActive()) return;
     await this.voice.startAsr(onPartial, onFinal);
@@ -441,16 +437,8 @@ export class SessionController {
     else void this.stopVision();
   }
 
-  getVisionLatest(): VisualFeatureRow | null {
-    return this.visionClient?.getLatestRow() ?? null;
-  }
-
   getUserStream(): MediaStream | null {
     return this.userStream;
-  }
-
-  getVoiceService(): VoiceService | null {
-    return this.voice;
   }
 
   isFinished(): boolean {
@@ -819,12 +807,11 @@ export class SessionController {
 
   private async playAiLine(card: RoleCard, spoken: SpokenReply): Promise<void> {
     const voicedByMouth = this.router?.speak(card.id, spoken.content, spoken.result.stepfun_tts_instruction) ?? false;
-    if (voicedByMouth || (!this.router && this.isRealtimeVoiceActive() && this.realtime)) {
+    if (voicedByMouth) {
       // 嘴分路与 VoiceService 是两个音频引擎：阶段引导语/提醒仍在 TTS 上时必须先停，
       // 否则同一主持音色会双声道齐播。
       this.voice?.bargeIn();
       this.markRealtimeSpeaking(card.id);
-      if (!voicedByMouth) this.realtime?.speak(spoken.content);
       this.armPlaybackFallback(card.id, spoken.content);
       return;
     }

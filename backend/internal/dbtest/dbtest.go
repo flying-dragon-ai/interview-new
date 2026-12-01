@@ -20,7 +20,7 @@ import (
 	"interview/backend/internal/db"
 )
 
-// DefaultDSN 本地开发默认连接串（WSL 内 postgresql 16）。
+// DefaultDSN 本地开发默认连接串（PostgreSQL 17）。
 const DefaultDSN = "postgres://interview:interview@127.0.0.1:5432/interview_test?sslmode=disable"
 
 // BaseDSN 返回测试用基础连接串。

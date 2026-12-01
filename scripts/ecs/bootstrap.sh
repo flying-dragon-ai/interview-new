@@ -131,7 +131,6 @@ for f in docker-compose.yml Caddyfile; do
 done
 [[ -f deploy.env ]] || cat > deploy.env <<'EOF'
 APP_IMAGE=
-GIT_COMMIT=
 DOMAIN=:80
 EOF
 # app.env 存密钥，权限收紧

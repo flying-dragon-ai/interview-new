@@ -9,7 +9,7 @@
 
 import type { InputMode } from './inputMode.ts';
 
-export type CheckStatus = 'idle' | 'checking' | 'ok' | 'failed' | 'skipped';
+type CheckStatus = 'idle' | 'checking' | 'ok' | 'failed' | 'skipped';
 
 export interface DeviceState {
   mic: CheckStatus;
@@ -26,15 +26,6 @@ export interface DeviceState {
    */
   realtime?: CheckStatus;
 }
-
-export const INITIAL_DEVICE_STATE: DeviceState = {
-  mic: 'idle',
-  camera: 'idle',
-  speaker: 'idle',
-  network: 'idle',
-  micLevel: 0,
-  networkLatencyMs: null,
-};
 
 /** 弱网阈值：API 探测延迟超过该值即降级 */
 export const WEAK_NETWORK_MS = 800;
@@ -103,7 +94,7 @@ export function resolveDegradation(state: DeviceState): Degradation {
     };
   }
   // 麦克风/网络都好，但实时语音这条链路本身不可用：
-  // 服务端没配 StepFun 语音 key（token 端点 503），或当前部署没有 WS 代理（serverless）。
+  // 服务端没配 StepFun 语音 key（token 端点 503）。
   // 这时不能选 realtime —— 选它等于进房后必然失败一次再降级。
   if (state.realtime === 'failed') {
     return {
@@ -150,9 +141,6 @@ export async function probeNetwork(
 
 export interface RealtimeProbe {
   available: boolean;
-  /** proxy = 本机/ECS 有 WS 代理；unavailable = serverless 部署跑不了 upgrade */
-  ws: 'proxy' | 'unavailable' | 'unknown';
-  model?: string;
   latencyMs: number | null;
   reason?: string;
 }
@@ -162,7 +150,6 @@ export interface RealtimeProbe {
  *
  * 这是唯一能在进房前判断「这条链路到底能不能用」的办法：
  * - 503 = 服务端没有 StepFun 语音 key（前端拿到 fallback: 'push-to-talk'）
- * - 200 + ws:'unavailable' = 凭证能签，但当前部署没有 WS 代理（serverless）
  * - 网络错误 = 当作不可用（进房后再试一次没有意义）
  */
 export async function probeRealtime(
@@ -175,31 +162,14 @@ export async function probeRealtime(
     if (!res.ok) {
       return {
         available: false,
-        ws: 'unknown',
         latencyMs,
         reason: res.status === 503 ? '服务端未配置 StepFun 语音 key' : `realtime-token HTTP ${res.status}`,
       };
     }
-    let payload: { ws?: 'proxy' | 'unavailable'; model?: string } = {};
-    try {
-      payload = (await res.json()) as typeof payload;
-    } catch {
-      // 非 JSON 也说明端点活着：按可用处理，真正的建链失败由客户端降级兜底
-    }
-    if (payload.ws === 'unavailable') {
-      return {
-        available: false,
-        ws: 'unavailable',
-        model: payload.model,
-        latencyMs,
-        reason: '当前部署没有 WebSocket 代理（serverless 环境）',
-      };
-    }
-    return { available: true, ws: payload.ws ?? 'unknown', model: payload.model, latencyMs };
+    return { available: true, latencyMs };
   } catch (error) {
     return {
       available: false,
-      ws: 'unknown',
       latencyMs: null,
       reason: error instanceof Error ? error.message : String(error),
     };

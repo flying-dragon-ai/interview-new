@@ -2,7 +2,6 @@
  * RealtimePlayback —— StepFun Realtime AI 侧音频播放（全面切换实时对话 M8）
  * - 消费 response.audio.delta 的 base64 pcm16 分片，平滑排队播放
  * - barge-in：stop() 立即清空队列（TC-04 ≤300ms 停声）
- * - 播放链 source → analyser → destination（口型/灯光律动复用 M7 P3 通道）
  * - Node 测试环境（无 AudioContext）优雅 no-op
  */
 
@@ -11,7 +10,6 @@ export const REALTIME_OUTPUT_SAMPLE_RATE = 24000;
 
 export class RealtimePlayback {
   private ctx: AudioContext | null = null;
-  private analyser: AnalyserNode | null = null;
   private queue: AudioBufferSourceNode[] = [];
   private nextStartTime = 0;
   private _playing = false;
@@ -57,8 +55,7 @@ export class RealtimePlayback {
           this.onDrain?.();
         }
       };
-      const analyser = this.ensureAnalyser(ctx);
-      source.connect(analyser ?? ctx.destination);
+      source.connect(ctx.destination);
       const startAt = Math.max(ctx.currentTime, this.nextStartTime);
       source.start(startAt);
       this.nextStartTime = startAt + buffer.duration;
@@ -83,18 +80,11 @@ export class RealtimePlayback {
     this._playing = false;
   }
 
-  /** 播放分析器（口型/灯光律动；与 VoiceService.getPlaybackAnalyser 同型） */
-  getPlaybackAnalyser(): AnalyserNode | null {
-    const ctx = this.ensureCtx();
-    return ctx ? this.analyser : null;
-  }
-
   dispose(): void {
     this.stop();
     if (this.ctx) {
       void this.ctx.close().catch(() => undefined);
       this.ctx = null;
-      this.analyser = null;
     }
   }
 
@@ -108,18 +98,6 @@ export class RealtimePlayback {
       this.ctx = new Ctor();
       if (this.ctx.state === 'suspended') void this.ctx.resume().catch(() => undefined);
       return this.ctx;
-    } catch {
-      return null;
-    }
-  }
-
-  private ensureAnalyser(ctx: AudioContext): AnalyserNode | null {
-    if (this.analyser) return this.analyser;
-    try {
-      this.analyser = ctx.createAnalyser();
-      this.analyser.fftSize = 1024;
-      this.analyser.connect(ctx.destination);
-      return this.analyser;
     } catch {
       return null;
     }

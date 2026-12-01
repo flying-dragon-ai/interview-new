@@ -103,8 +103,7 @@ const DeviceCheck: React.FC<DeviceCheckProps> = ({ onReady, onBack, format = 'lg
           : `${detail} · API 不可达（弱网降级纯语音）`
       );
     });
-    // 实时语音：服务端能不能签凭证 + 这台部署有没有 WS 代理。
-    // 提前探一次，进房后就不用先连一次失败再降级。
+    // 实时语音：服务端能不能签凭证。提前探一次，进房后就不用先连一次失败再降级。
     void probeRealtime().then((probe) => {
       if (cancelled) return;
       setRealtimeStatus(probe.available ? 'passed' : 'failed');

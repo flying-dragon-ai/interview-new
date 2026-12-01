@@ -12,7 +12,7 @@ import {
 
 const minter = (process.argv[2] ?? '0x3c44cdddb6a900fa2b585dd299e03d12fa4293bc').toLowerCase();
 
-// 与 types.ts ReportV15 / Evidence 对齐的样例报告（一场开启语音、未开摄像头的练习）
+// 与 InterviewReport / Evidence 对齐的样例报告（一场开启语音、未开摄像头的练习）
 const report = {
   session_id: 42,
   overall_score: 85,

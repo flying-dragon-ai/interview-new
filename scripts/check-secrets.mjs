@@ -8,7 +8,7 @@ import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, extname, relative } from 'node:path';
 
 const ROOT = process.cwd();
-const SKIP_DIRS = new Set(['node_modules', '.git', 'dist', 'dist-ssr', 'tododocs', 'screenshots', '.agents', '.vercel']);
+const SKIP_DIRS = new Set(['node_modules', '.git', 'dist', 'dist-ssr', 'tododocs', 'screenshots', '.agents']);
 const SCAN_EXTS = new Set(['.ts', '.tsx', '.js', '.mjs', '.json', '.html', '.sql', '.sh', '.md']);
 
 const PATTERNS = [

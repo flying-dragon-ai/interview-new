@@ -45,14 +45,3 @@ export function beepCuesFor(input: { durationMs: number; warningMs?: number }): 
   push('end', input.durationMs);
   return cues;
 }
-
-/** 到点前最后 5 秒的滴答（可选，UI 按需开启） */
-export function tickCuesFor(durationMs: number, seconds = 5): BeepCue[] {
-  const cues: BeepCue[] = [];
-  for (let i = seconds; i >= 1; i--) {
-    const atMs = durationMs - i * 1000;
-    if (atMs < 0) continue;
-    cues.push({ kind: 'tick', atMs, ...BEEP_TONES.tick });
-  }
-  return cues;
-}

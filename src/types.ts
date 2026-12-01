@@ -4,8 +4,6 @@
 // 对应 PRD 附录 A（角色卡）/ D（数据模型）/ E.5（报告结构）
 // ============================================================
 
-export type CharacterType = 'AGGRESSIVE' | 'STRUCTURED' | 'DETAIL';
-
 /** 角色卡 persona（附录 A.1） */
 export interface RolePersona {
   traits: string[];
@@ -51,7 +49,6 @@ export interface RoleVoice {
 
 /** 结构化单面默认 2 位面试官，可切换为 3 位。 */
 export type PanelSize = 2 | 3;
-export const PANEL_SIZES = [2, 3] as const;
 export const DEFAULT_PANEL_SIZE: PanelSize = 2;
 
 export interface RoleAvatar {
@@ -180,14 +177,6 @@ export interface Message {
   /** 来源通道（M7 §6） */
   source?: MessageSource;
 }
-export interface FeedbackData {
-  timing: string;
-  voiceShare: number; // 0-100
-  structuralContribution: string;
-  interruptionHandling: string;
-  overallScore: number;
-  suggestions: string[];
-}
 
 /** 证据池条目（PRD 7.3） */
 export interface Evidence {
@@ -312,12 +301,6 @@ export const LGD_TOPIC_TYPES: { id: LgdTopicType; label: string; hint: string }[
   { id: 'resource_scramble', label: '资源争夺题', hint: '有限资源在多个诉求方之间分配' },
   { id: 'priority_rank', label: '优先级排序题', hint: '多个选项排序并说明排序依据' },
 ];
-
-/** 结构化单面阶段（PRD 6. 第二部分：结构化单面） */
-export type PanelPhaseId = 'SELF_INTRO' | 'QA' | 'COUNTER_ASK';
-/** 群面阶段（PRD 5. 第一部分：无领导小组讨论） */
-export type LgdPhaseId = 'READING' | 'INTRO' | 'FREE_DISCUSSION' | 'SUMMARY';
-export type AnyPhaseId = LgdPhaseId | PanelPhaseId | 'FINISHED';
 
 /** AI 候选人背景（PRD 5. AI 候选人背景设计规范） */
 export interface CandidateBackground {

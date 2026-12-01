@@ -32,7 +32,7 @@ func ModelsURLFor(baseURL string) string {
 	return ModelsURLForPath(baseURL, "/models")
 }
 
-// ModelsURLForPath 对应 TS modelsUrlFor 的可选 modelsPath 参数。
+// ModelsURLForPath 支持可选的 modelsPath 参数。
 func ModelsURLForPath(baseURL, modelsPath string) string {
 	if !strings.HasPrefix(modelsPath, "/") {
 		modelsPath = "/" + modelsPath

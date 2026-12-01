@@ -30,8 +30,3 @@ export function playBeep(kind: BeepKind): void {
   osc.start();
   osc.stop(audio.currentTime + tone.durationMs / 1000 + 0.02);
 }
-
-export function disposeBeepPlayer(): void {
-  void ctx?.close();
-  ctx = null;
-}

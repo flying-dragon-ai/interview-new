@@ -173,7 +173,7 @@ interview-new/
 │   ├── onchain/                #   证书铸造（viem / wagmi / 报告哈希）
 │   ├── App.tsx                 #   四状态根组件
 │   ├── main.tsx                #   应用入口
-│   └── types.ts · index.css · api.ts · pay.ts · settings.ts
+│   └── types.ts · index.css · api.ts · settings.ts
 ├── tests/                      # 前端 node:test 单元 / 集成 + prd/ 行为断言
 ├── index.html                  # Vite 入口
 ├── app.html                    # 旧链接兼容跳转页

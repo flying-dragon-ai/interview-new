@@ -138,13 +138,6 @@ export function normalizeBaseUrl(raw: string | null | undefined): string {
     .replace(/\/+$/, '');
 }
 
-/** 模型列表地址：{baseUrl}/models */
-export function modelsUrlFor(baseUrl: string, modelsPath = '/models'): string {
-  const base = normalizeBaseUrl(baseUrl);
-  const suffix = modelsPath.startsWith('/') ? modelsPath : `/${modelsPath}`;
-  return `${base}${suffix}`;
-}
-
 /** 按 host 反查厂商（用户改了 base URL 时用来把下拉框对齐过去） */
 export function detectLlmProviderId(baseUrl: string | null | undefined): string {
   const raw = normalizeBaseUrl(baseUrl);

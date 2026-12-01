@@ -1,4 +1,4 @@
-// interview-server：原生 Go + 静态编译 SQLite 的单二进制后端。
+// interview-server：原生 Go + PostgreSQL 的单二进制后端。
 // 零外部中间件、零 ORM；前端静态资源与 SQL 迁移全部 embed。
 package main
 
@@ -34,9 +34,6 @@ func main() {
 	getenv := func(key string) string { return cfg.Load().Get(key) }
 
 	dsn := strings.TrimSpace(getenv("DATABASE_URL"))
-	if dsn == "" {
-		dsn = strings.TrimSpace(getenv("POSTGRES_URL"))
-	}
 	if dsn == "" {
 		log.Error("DATABASE_URL 未配置（PostgreSQL 连接串）")
 		os.Exit(1)

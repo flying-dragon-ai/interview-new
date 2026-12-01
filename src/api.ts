@@ -7,7 +7,7 @@ const API_TIMEOUT_MS = 8000;
 
 /**
  * 持久化客户端（PRD 4.1.4 / 4.1.9 / E.1-E.2）
- * 数据库未配置时各接口返回 503，调用方按「本地模式」降级，不阻断模拟。
+ * 数据库不可达时各接口返回 5xx/503，调用方按「本地模式」降级，不阻断模拟。
  */
 
 export interface Session {
@@ -163,16 +163,6 @@ export async function saveMessage(params: {
   }
 }
 
-export async function getMessages(sessionId: number): Promise<MessageRecord[]> {
-  try {
-    const res = await fetchWithTimeout(`${API_BASE}/message?session_id=${sessionId}`);
-    if (!res.ok) return [];
-    return (await parseJson<MessageRecord[]>(res)) ?? [];
-  } catch {
-    return [];
-  }
-}
-
 // 事件日志批量入库（PRD 4.1.4）
 export async function saveEvents(
   sessionId: number,
@@ -213,7 +203,6 @@ export async function saveVisualFeatures(
 export async function saveReport(params: {
   sessionId: number;
   report: import('./types').InterviewReport;
-  legacy?: import('./types').FeedbackData;
 }): Promise<boolean> {
   try {
     const res = await fetchWithTimeout(`${API_BASE}/feedback`, {
@@ -225,25 +214,11 @@ export async function saveReport(params: {
         dimension_scores: params.report.dimensions,
         evidence_pool: Object.values(params.report.dimensions).flatMap((d) => d.evidence),
         suggestions: params.report.suggestions,
-        timing: params.legacy?.timing ?? null,
-        voice_share: params.legacy?.voiceShare ?? null,
-        structural_contribution: params.legacy?.structuralContribution ?? null,
-        interruption_handling: params.legacy?.interruptionHandling ?? null,
       }),
     });
     return res.ok;
   } catch {
     return false;
-  }
-}
-
-export async function getFeedback(sessionId: number) {
-  try {
-    const res = await fetchWithTimeout(`${API_BASE}/feedback?session_id=${sessionId}`);
-    if (!res.ok) return null;
-    return await parseJson<unknown>(res);
-  } catch {
-    return null;
   }
 }
 
@@ -255,17 +230,5 @@ export async function triggerAnalyze(sessionId: number): Promise<import('./types
     return await parseJson<import('./types').InterviewReport>(res);
   } catch {
     return null;
-  }
-}
-
-// 预设形象列表
-export async function getAvatarPresets(): Promise<import('./types').AvatarPreset[]> {
-  try {
-    const res = await fetchWithTimeout(`${API_BASE}/avatars/presets`);
-    if (!res.ok) return [];
-    const data = await parseJson<{ presets: import('./types').AvatarPreset[] }>(res);
-    return data?.presets ?? [];
-  } catch {
-    return [];
   }
 }

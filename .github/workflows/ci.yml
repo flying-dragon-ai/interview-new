@@ -60,7 +60,7 @@ jobs:
         run: pnpm run check:bundle
 
   # Go 后端（backend/）：与前端完全独立的门禁。
-  # 之前这里只有 pnpm 五步，21 个 Go 测试文件全靠人工在 WSL 里跑。
+  # 之前这里只有 pnpm 五步，Go 测试全靠人工在 WSL 里跑。
   go:
     name: Go 后端（vet / build / test）
     runs-on: ubuntu-latest

@@ -40,7 +40,3 @@ export function validateSetup(input: SetupInput): SetupError[] {
   }
   return errors;
 }
-
-export function isSetupValid(input: SetupInput): boolean {
-  return validateSetup(input).length === 0;
-}

@@ -427,7 +427,7 @@ const SettingsModal: React.FC<SettingsModalProps> = (props) => {
                     <div className="space-y-3">
                       {database && !database.configured && (
                         <p className="glass-chip badge-warning text-xs px-3 py-2 block">
-                          服务端未配置 DATABASE_URL；本地模式不落库，会话 / 支付 / 事件流返回 503。
+                          服务端未配置 DATABASE_URL；数据库不可用，落库接口返回 503。
                         </p>
                       )}
                       <dl className="glass-panel overflow-hidden text-sm">

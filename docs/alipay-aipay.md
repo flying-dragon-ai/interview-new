@@ -140,8 +140,6 @@ ALIPAY_GATEWAY=https://openapi-sandbox.dl.alipaydev.com/gateway.do
 | `backend/internal/pay/catalog.go` | **商品与价格**（改这里） |
 | `backend/internal/httpapi/pay*.go` | 订单落库、通知去重、幂等状态迁移、统一入口 `?action=` 分发 |
 | `backend/internal/db/migrations/0001_init.sql` | 建表 SQL（Go 后端启动时自动执行） |
-| `src/pay.ts` | 前端客户端：下单、提交表单、查单、轮询等支付结果 |
-| `src/components/PayModal.tsx` | 购买弹窗 |
 | `backend/internal/pay/alipay_test.go` | 签名往返、篡改必失败、金额定点比较、端点行为 |
 
 ### 3.2 接口一览
@@ -164,21 +162,12 @@ ALIPAY_GATEWAY=https://openapi-sandbox.dl.alipaydev.com/gateway.do
 1. 异步通知：验签通过 → 校验 `app_id` / `out_trade_no` / `total_amount` / 收款方 → 按 `notify_id` 去重 → 状态迁移
 2. 主动查单：`alipay.trade.query` 返回 `TRADE_SUCCESS` / `TRADE_FINISHED`
 
-异步通知丢了怎么办？前端 `waitForPaid()` 会轮询 `action=query` 兜底。
+异步通知丢了怎么办？调用方用 `action=query` 主动查单兜底。
 
 ### 3.4 发货钩子在哪
 
-`api/pay.ts` 的 `handleNotify` 里，`markPaidIdempotent` 返回 `true` 的那一支：
-
-```ts
-if (PAID_STATUSES.has(tradeStatus) && !isRefundEvent) {
-  await markPaidIdempotent(pool, { ... });
-  // ← 在这里加次数 / 开权益
-}
-```
-
-`markPaidIdempotent` 用 `WHERE status <> 'PAID'` 做条件更新，
-所以支付宝重发通知**不会重复发货**。
+`backend/internal/httpapi/pay_notify.go` 的 `handleNotify`：订单从未支付迁移到 `PAID` 时触发发货钩子；
+`backend/internal/store/payorder.go` 用条件更新保证支付宝重发通知**不会重复发货**。
 
 ---
 

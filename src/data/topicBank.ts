@@ -124,13 +124,6 @@ export const TOPIC_BANK: Record<LgdTopicType, TopicEntry[]> = {
   ],
 };
 
-export const TOPIC_TYPE_LABELS: Record<LgdTopicType, string> = {
-  business_case: '商业案例题',
-  open_debate: '开放辩论题',
-  resource_scramble: '资源争夺题',
-  priority_rank: '优先级排序题',
-};
-
 /** 从题库取一条（seed 决定，可复现） */
 export function pickTopic(type: LgdTopicType, seed = Date.now()): TopicEntry {
   const list = TOPIC_BANK[type] ?? TOPIC_BANK.business_case;

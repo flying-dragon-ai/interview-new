@@ -1,7 +1,7 @@
 // Package writer 实现异步组提交落盘。
 //
 // 容量 8192 的带缓冲 channel 接收写入事件；后台单一写协程按
-// 「每 15ms 或攒满 64 条」合并成一个 SQLite 事务批量提交。
+// 「每 15ms 或攒满 64 条」合并成一个 PostgreSQL 事务批量提交。
 // 优雅停机：Shutdown 先拒绝新事件，再 Drain 排空队列并 flush 最后一批，
 // 保证已接收的事件全部落盘后才返回。
 package writer

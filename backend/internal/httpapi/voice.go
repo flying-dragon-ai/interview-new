@@ -67,10 +67,6 @@ func (s *Server) handleASRToken(w http.ResponseWriter, r *http.Request) {
 
 // handleASR /api/asr：base64 音频 → StepFun ASR SSE 透传。
 func (s *Server) handleASR(w http.ResponseWriter, r *http.Request) {
-	if r.URL.Query().Get("__route") == "token" {
-		s.handleASRToken(w, r)
-		return
-	}
 	if r.Method != http.MethodPost {
 		methodNotAllowed(w)
 		return

@@ -181,10 +181,6 @@ func ReadAlipayConfig(getenv func(string) string) *AlipayConfig {
 	}
 }
 
-func IsAlipayConfigured(getenv func(string) string) bool {
-	return ReadAlipayConfig(getenv) != nil
-}
-
 func PublicConfig(getenv func(string) string) map[string]any {
 	out := map[string]any{
 		"configured": false,

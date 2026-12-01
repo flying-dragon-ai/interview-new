@@ -35,7 +35,7 @@ EvidenceReport（报告页）
 - **一报告一证**：`certificateOfReport[reportHash]` 全局查重，重复铸造 revert。
 - **mint 费即付费点**：`mintPrice`（owner 可调）就是"收 MON"的入口，不另设支付合约；多付不退（小费），`withdraw()` 归集到 treasury（任何人可触发，去向固定）。
 - **gas（gas skill）**：Monad 按 gas_limit 计费。forge 实测（以太坊定价）：首次铸造 **113,337**、重复 **102,008**。前端正常路径 `estimateGas + 10%`，估算失败才回落 `MINT_GAS_FALLBACK = 200,000`（Monad 冷 SSTORE 溢价 ~4x，兜底仍紧）。
-- **reportHash 承诺**：`{v:1, app:'lgd-interview-simulator', minter:<小写地址>, report:<ReportV15>}` 的规范化 JSON 的 keccak256。minter 入哈希 → 防他人抢注同内容报告；验真需报告原文 + 铸造者地址。
+- **reportHash 承诺**：`{v:1, app:'lgd-interview-simulator', minter:<小写地址>, report:<InterviewReport>}` 的规范化 JSON 的 keccak256。minter 入哈希 → 防他人抢注同内容报告；验真需报告原文 + 铸造者地址。
 
 ## 操作清单（operator 本人执行，skill 规则禁止代办）
 

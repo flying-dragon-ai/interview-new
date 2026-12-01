@@ -34,7 +34,7 @@ export function resolveSampleFps(): number {
 }
 
 export interface VisionClientOptions {
-  /** 房间内已有的摄像头流（DiscussionPanel.userStreamRef） */
+  /** 当前房间的摄像头流 */
   stream: MediaStream;
   /** 会话 id（无会话 → 只留内存，不落库） */
   sessionId: number | null;
@@ -167,11 +167,6 @@ export class VisionClient {
     return this.rows;
   }
 
-
-  /** M7 P3：最新一秒聚合行（VisionPiP 实时眼神接触展示用；只读，不落库路径不变） */
-  getLatestRow(): VisualFeatureRow | null {
-    return this.rows.length > 0 ? this.rows[this.rows.length - 1] : null;
-  }
 
   // ---------- 内部 ----------
 

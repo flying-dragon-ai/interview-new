@@ -50,10 +50,6 @@ func (s *Server) handleTTSToken(w http.ResponseWriter, r *http.Request) {
 
 // handleTTS /api/tts：文本 → StepFun TTS（PCM 24kHz s16le base64）SSE 透传。
 func (s *Server) handleTTS(w http.ResponseWriter, r *http.Request) {
-	if r.URL.Query().Get("__route") == "token" {
-		s.handleTTSToken(w, r)
-		return
-	}
 	if r.Method != http.MethodPost {
 		methodNotAllowed(w)
 		return
@@ -176,9 +172,8 @@ func (s *Server) handleRealtimeToken(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	endpoint, model := stepfun.RealtimeTarget(s.getenv)
-	// 本运行时原生支持 WebSocket upgrade：ws 恒为 proxy。
 	httpx.JSON(w, 200, map[string]any{
 		"token": issued.Token, "expires_in": issued.ExpiresIn, "expires_at": issued.ExpiresAt,
-		"endpoint": endpoint, "model": model, "ws": "proxy",
+		"endpoint": endpoint, "model": model,
 	})
 }

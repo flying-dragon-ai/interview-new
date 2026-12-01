@@ -21,7 +21,7 @@ type timeBucket struct {
 type ruleMetrics struct {
 	userMessageCount, totalMessageCount int
 	userSpeakMs, totalSpeakMs           float64
-	voiceShareByTime, voiceShareByCount float64
+	voiceShareByTime float64
 	fillerCount                         int
 	fillerRatio, speakingRateWpm        float64
 	interruptedCount                    int
@@ -172,9 +172,6 @@ func computeRuleMetrics(transcripts []types.Message, events []types.GameEvent, s
 	}
 	if m.totalSpeakMs > 0 {
 		m.voiceShareByTime = jsRound((m.userSpeakMs / m.totalSpeakMs) * 100)
-	}
-	if m.totalMessageCount > 0 {
-		m.voiceShareByCount = jsRound((float64(m.userMessageCount) / float64(m.totalMessageCount)) * 100)
 	}
 	if userChars > 0 {
 		m.fillerRatio = jsRound((float64(m.fillerCount)/float64(userChars))*1000) / 10

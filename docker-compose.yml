@@ -17,10 +17,9 @@ services:
     env_file:
       - ./app.env          # DEEPSEEK_* / STEPFUN_* / DATABASE_URL / VITE_*（不进仓库）
     environment:
-      # Go 后端读 LISTEN_ADDR（不是 PORT）；保留 PORT 只为兼容旧 deploy.env。
+      # Go 后端读 LISTEN_ADDR（不是 PORT）。
       LISTEN_ADDR: ":3000"
       TZ: Asia/Shanghai
-      GIT_COMMIT: ${GIT_COMMIT:-unknown}
       # 读池大小，Go 侧钳制在 [4,6]；写池恒为单连接 + 串行化。
       READ_POOL_SIZE: ${READ_POOL_SIZE:-6}
       # 设置页覆盖层落盘位置（容器内 /data 是持久卷）。
@@ -92,11 +91,6 @@ services:
       TZ: Asia/Shanghai
     volumes:
       - pgdata:/var/lib/postgresql/data
-      # 首次启动按序执行 *.sql；已存在的库不会重跑。
-      # 必须挂 Go 后端的完整 DDL（backend/internal/db/migrations），
-      # 不是仓库根的 db/ —— 那批是增量迁移，首条 ALTER TABLE simulation_sessions
-      # 在全新卷上必然失败（基表不在仓库里）。
-      - ./backend/internal/db/migrations:/docker-entrypoint-initdb.d:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-interview} -d ${POSTGRES_DB:-interview_db}"]
       interval: 10s

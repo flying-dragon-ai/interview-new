@@ -20,7 +20,7 @@ export interface CertPayload {
   app: typeof CERT_APP_ID;
   /** 铸造者地址（小写归一）——把证书与本人绑定，防止他人抢注同内容报告 */
   minter: string;
-  /** 完整 ReportV15 对象（内含 session_id；本地模式为 null） */
+  /** 完整 InterviewReport 对象（内含 session_id；本地模式为 null） */
   report: unknown;
 }
 

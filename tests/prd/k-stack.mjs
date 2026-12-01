@@ -7,8 +7,6 @@ export const checks = [
   {
     id: 'K1', area, title: 'DeepSeek 负责题目生成、角色发言与面后分析',
     async run() {
-      const m = await load('src/services/geminiService.ts');
-      need(m, 'generateTopicStream', 'generateAIReply', 'generateInterviewReport');
       const src = read('src/services/geminiService.ts');
       assert.ok(/\/api\/llm/.test(src), 'LLM 未走服务端代理');
     },

@@ -24,15 +24,13 @@ import { SUMMARY_BONUS } from './summaryIntent.ts';
  * 面后报告引擎（PRD 7. / 8.）
  *
  * 规则引擎实算指标（话语权、发言频次、打断、回应、结构标记、STAR 要素…）
- * + AI 语义分析（0-100 子分，由 /api/analyze 注入）
+ * + AI 语义分析（0-100 子分，由 /api/sessions/:id/analyze 注入）
  * + 证据池（原话 + 时间戳 + 消息序号，报告里可点击定位）
  *
  * 群面 8 维 / 单面 9 维，权重见 src/engine/scoring.ts。
  */
 
 export type { DimensionResult, InterviewReport };
-/** 兼容旧命名（证书 / 链上哈希 / 反馈接口只读 overall_score 与 dimensions） */
-export type ReportV15 = InterviewReport;
 
 export interface RuleMetrics {
   userMessageCount: number;
@@ -508,11 +506,6 @@ export function buildReport(input: ReportInput): InterviewReport {
     suggestions: buildSuggestions(dimensions, dimensionOrder(input.format)),
     created_at: new Date().toISOString(),
   };
-}
-
-/** 兼容旧调用：服务端分析链路用同一套引擎 */
-export function buildRuleReport(input: ReportInput, semantic?: SemanticScores): InterviewReport {
-  return buildReport({ ...input, semantic: semantic ?? input.semantic });
 }
 
 /** 报告里所有证据（扁平化，供落库与定位） */

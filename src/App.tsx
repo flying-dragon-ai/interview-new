@@ -203,7 +203,7 @@ const App: React.FC = () => {
           <div className="flex flex-wrap items-center justify-end gap-1.5 md:gap-4 min-w-0">
             {!dbAvailable && state.status !== 'IDLE' && (
               <span className="glass-chip badge-warning text-xs px-2 py-0.5 whitespace-nowrap hidden sm:inline">
-                本地模式（未配置数据库）
+                本地模式（服务端不可用）
               </span>
             )}
             <WalletButton />
@@ -260,7 +260,7 @@ const App: React.FC = () => {
               cameraEnabled={cameraEnabled}
               facingMode={facingMode}
               inputMode={inputMode}
-              degradedReason={dbAvailable ? degradedReason : [degradedReason, '本地模式（未配置数据库）'].filter(Boolean).join('；')}
+              degradedReason={dbAvailable ? degradedReason : [degradedReason, '本地模式（服务端不可用）'].filter(Boolean).join('；')}
               keyPoints={setup?.keyPoints ?? []}
               onFinish={finishSimulation}
               onExit={restart}
