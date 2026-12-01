@@ -5,8 +5,6 @@ node_modules
 **/node_modules
 dist
 .vite
-contracts
-indexer
 screenshots
 docs
 tododocs
@@ -21,5 +19,4 @@ liquid-glass
 *.md
 !README.md
 scripts/e2e-*
-.e2e-*
 coverage

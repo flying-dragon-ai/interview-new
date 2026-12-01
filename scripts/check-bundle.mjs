@@ -63,7 +63,7 @@ console.log(`✅ TC-00 通过：${files.length} 个构建产物文件中无任�
 // 这些依赖只允许经 React.lazy 进入 ImmersiveRoom 的懒加载 chunk，绝不许进入
 // app.html 的静态主图（否则首屏必然超预算）。因此采用「总量 + 单 chunk」双闸：
 //
-//  - CHUNK_MAX_BYTES：任一 chunk 的硬上限。现主静态包（index-*.js，wagmi/para 栈）
+//  - CHUNK_MAX_BYTES：任一 chunk 的硬上限。现主静态包（index-*.js，主依赖栈）
 //    约 2.4MB，定为 3.2MB——若 three 被误静态引入主图，主包将超 4MB 并在此处失败；
 //    three 懒加载包自身约 1.3MB，远在闸内。
 //  - ENTRY_MAX_BYTES：app.html 直连入口 stub（app-*.js）上限 512KB（当前 ~305KB），

@@ -1,4 +1,4 @@
-import React, { lazy, Suspense } from 'react';
+import React from 'react';
 import type { Evidence, Message } from '../types';
 import { locateEvidence } from '../engine/evidenceLocator';
 import type { InterviewReport } from '../engine/reportEngine';
@@ -10,11 +10,6 @@ import {
   type DimensionId,
 } from '../engine/scoring';
 import { REPORT_ACTIONS, VISUAL_NOT_ENABLED_TEXT } from '../engine/reportCopy';
-import { isCertConfigured } from '../onchain/config';
-import { useWalletIdentity } from '../wallet/context';
-
-/** 铸证卡片按需加载（未配置链上组件时不进入 bundle） */
-const CertificateSection = lazy(() => import('./CertificateSection'));
 
 /**
  * 面后报告（PRD 7. 报告输出形式）
@@ -142,7 +137,6 @@ const DimensionRow: React.FC<{
 };
 
 const ReportView: React.FC<ReportViewProps> = ({ report, error, onRetry, onRestart, onDelete, onLocate, messages }) => {
-  const wallet = useWalletIdentity();
   const [located, setLocated] = React.useState<Evidence | null>(null);
   const locatedView = located && messages ? locateEvidence(messages, located) : null;
   const handleLocate = (index: number) => {
@@ -239,12 +233,6 @@ const ReportView: React.FC<ReportViewProps> = ({ report, error, onRetry, onResta
             </button>
           </div>
         </div>
-      )}
-
-      {isCertConfigured() && wallet.configured && !wallet.isLoading && (
-        <Suspense fallback={null}>
-          <CertificateSection report={report} />
-        </Suspense>
       )}
 
       <div className="glass-panel p-6">

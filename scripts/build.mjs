@@ -3,7 +3,7 @@
  * 生产构建入口（带堆上限保护）
  *
  * 为什么需要这一层：Node 24 的老生代上限是**按可用内存自动算**的，本机 / GitHub runner /
- * 构建容器分别只给到 ~2.2GB。这个项目打出来的 chunk 有 2.1–2.4MB（Para 钱包 + 主包），
+ * 构建容器分别只给到 ~2.2GB。这个项目打出来的 chunk 有 2.1–2.4MB（主包 + 依赖），
  * minify 阶段峰值超过默认上限，于是：
  *
  *   FATAL ERROR: Ineffective mark-compacts near heap limit

@@ -78,12 +78,4 @@ export const checks = [
       assert.ok(/window\.scrollTo/.test(app), '切换环节未回到顶部');
     },
   },
-  {
-    id: 'X5', area, title: '报告页仍保留链上铸证入口（懒加载 + 守卫）',
-    async run() {
-      const src = read('src/components/ReportView.tsx');
-      assert.ok(/lazy\(\(\) => import\('\.\/CertificateSection'\)\)/.test(src));
-      assert.ok(/isCertConfigured\(\)/.test(src));
-    },
-  },
 ];

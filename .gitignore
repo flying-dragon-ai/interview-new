@@ -139,23 +139,6 @@ tododocs/
 draft_*/
 
 # ============================================================
-# Monad 链上组件（contracts/ + indexer/）
-# ============================================================
-contracts/out/
-contracts/cache/
-contracts/broadcast/
-# forge 依赖库体积大可重现（git clone --depth 1，见 docs/monad-onchain.md），不入库
-contracts/lib/
-# Envio HyperIndex 生成物
-indexer/node_modules/
-indexer/generated/
-indexer/.envio/
-indexer/.env
-
-# E2E 本地链验证临时产物
-.e2e-*
-
-# ============================================================
 # 3D 资产产线
 # 成品 GLB 在 public/avatars/3d/ 是**故意入库**的（前端直接引用，约 38MB），
 # 这里只忽略产线工作区与中间格式（Blender / 转换导出）。

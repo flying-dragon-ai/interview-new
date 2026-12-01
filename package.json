@@ -2,7 +2,7 @@
   "name": "interview-new",
   "private": true,
   "version": "0.9.0",
-  "description": "AI 群面模拟器：无领导小组讨论 / 结构化单面练习，全双工实时语音、本地摄像头分析、多维评估报告与链上证书。",
+  "description": "AI 群面模拟器：无领导小组讨论 / 结构化单面练习，全双工实时语音、本地摄像头分析、多维评估报告。",
   "license": "MIT",
   "homepage": "https://groupinterview.online",
   "repository": {
@@ -19,8 +19,7 @@
     "group-discussion",
     "realtime-voice",
     "react",
-    "vite",
-    "monad"
+    "vite"
   ],
   "engines": {
     "node": ">=24"
@@ -37,18 +36,12 @@
     "check:secrets": "node scripts/check-secrets.mjs",
     "verify": "npm run check:secrets && npm run typecheck && npm run test && npm run build && npm run check:bundle",
     "test:e2e": "node scripts/e2e-api.mjs",
-    "test:e2e:onchain": "bash scripts/e2e-onchain.sh",
     "test:prd": "node scripts/prd-conformance.mjs"
   },
   "dependencies": {
-    "@getpara/evm-wallet-connectors": "^3.23.0",
-    "@getpara/react-sdk": "^3.23.0",
     "@mediapipe/tasks-vision": "1.1.1",
-    "@tanstack/react-query": "^5.104.3",
     "react": "^19.2.3",
     "react-dom": "^19.2.3",
-    "viem": "^2.57.7",
-    "wagmi": "^3.7.7",
     "ws": "^8.22.0"
   },
   "devDependencies": {

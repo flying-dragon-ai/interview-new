@@ -5,8 +5,6 @@ import RoomStage from './components/RoomStage';
 import ReportView from './components/ReportView';
 import PrivacyPolicy from './components/PrivacyPolicy';
 import SettingsModal from './components/SettingsModal';
-import WalletButton from './components/WalletButton';
-import { useWalletIdentity } from './wallet/context';
 import type { GameEvent, InterviewFormat, InterviewerCard, Message, RoleCard, SimulationState, VisualFeatureRow } from './types';
 import { interviewerToRoleCard } from './engine/roster';
 import type { InterviewReport } from './engine/reportEngine';
@@ -54,8 +52,6 @@ const App: React.FC = () => {
     window.scrollTo({ top: 0, behavior: 'auto' });
   }, [state.status]);
 
-  const wallet = useWalletIdentity();
-
   // ---- 练习配置 → 设备检测 ----
   const startPreparation = (params: SetupParams) => {
     setSetup(params);
@@ -96,7 +92,6 @@ const App: React.FC = () => {
       roles: roles.map((r) => r.id),
       voiceEnabled: result.voiceEnabled,
       cameraEnabled: result.cameraEnabled,
-      walletAddress: wallet.address,
     });
     if (enterRunRef.current !== run) {
       // 等待期间用户已退回 IDLE：清掉刚创建的孤儿会话，不再改导航
@@ -206,7 +201,6 @@ const App: React.FC = () => {
                 本地模式（服务端不可用）
               </span>
             )}
-            <WalletButton />
             <button
               onClick={() => setShowSettings(true)}
               className="glass-btn-ghost text-xs md:text-sm px-2 md:px-3 py-1.5 whitespace-nowrap"

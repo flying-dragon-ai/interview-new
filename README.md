@@ -55,7 +55,6 @@
 - **摄像头本地分析**：MediaPipe FaceLandmarker 在 Web Worker 内推理，每秒一条聚合特征，**原始视频 0 字节上传**（[src/vision/](src/vision/)）。
 - **数据驱动角色**：12 张角色卡（音色 / 形象 / 策略 / 性格约束），13 个 3D 形象（GLB）+ 音色绑定（[src/data/roleCards.ts](src/data/roleCards.ts)）。
 - **证据可溯源报告**：规则引擎实算维度分 + LLM 语义分析，每条评分可定位到原话与上下文（[src/engine/evidenceLocator.ts](src/engine/evidenceLocator.ts)）。
-- **链上证书（可选）**：报告哈希锚定 Monad Testnet soulbound NFT（[contracts/src/InterviewCertificate.sol](contracts/src/InterviewCertificate.sol)）。
 - **AI 按量付费（可选）**：支付宝 AI 付，RSA2 验签；未配置时 `/api/pay` 返回 503，不影响其它功能。
 
 ## 打分机制
@@ -88,7 +87,7 @@ Go 后端（backend/，单二进制 + Caddy 反代）
   ├─ PostgreSQL（DATABASE_URL）
   └─ 支付宝开放平台
 
-浏览器本地（0 上传）：MediaPipe 视觉 Worker · Para 钱包 · Monad 铸证
+浏览器本地（0 上传）：MediaPipe 视觉 Worker
 ```
 
 前后端分离：前端只通过 `/api/*` 调用 Go 后端，仓库内不再保留 Node/TS 后端实现。
@@ -133,8 +132,6 @@ Vite 只跑前端；`/api/*`（含 WebSocket）由 `VITE_API_PROXY` 指定的 Go
 | `DATABASE_URL` | PostgreSQL 连接串（Go 后端启动必需；设置页只读展示） | 后端拒绝启动（`os.Exit(1)`） |
 | `SETTINGS_ADMIN_TOKEN` | 设置页 / 管理后台 `/admin` 写保护 | 仅本机 / 内网可写 |
 | `VITE_API_PROXY` | 前端 dev 代理目标（Go 后端） | `http://127.0.0.1:3000` |
-| `VITE_PARA_API_KEY` | Para 钱包（公开 key，可上前端） | 钱包 UI 不渲染，匿名可用 |
-| `VITE_CERT_ADDRESS` · `VITE_ENVIO_GRAPHQL_URL` | 链上证书合约 + 索引器 | 铸证 UI 不渲染 |
 | `ALIPAY_*` | 支付宝 AI 付 / 网页收款 | `/api/pay` 返回 503 |
 | `VITE_BASE_PATH` | 子路径部署基路径 | `/` |
 
@@ -153,8 +150,6 @@ interview-new/
 │   ├── ci.yml                  #   verify：密钥 / 类型 / 测试 / 构建 / 体积
 │   └── deploy-ecs.yml          #   ECS：镜像构建 → SSH 部署 → 健康检查 → 回滚
 ├── backend/                    # Go 后端（单二进制）：cmd/ · internal/ · deploy/
-├── contracts/                  # Foundry 工程：InterviewCertificate（Monad Testnet 10143）
-├── indexer/                    # Envio HyperIndex：链上证书索引（GraphQL）
 ├── docs/                       # 工程文档
 │   ├── ARCHITECTURE.md         #   运行拓扑 / 模块边界 / 安全约束
 │   └── deploy/                 #   ecs.md
@@ -168,8 +163,6 @@ interview-new/
 │   ├── services/               #   浏览器 IO：LLM 客户端 / Realtime / 语音降级 / 回声消除
 │   ├── session/                #   会话编排：controller / store / 落库队列
 │   ├── vision/                 #   摄像头本地分析（client + Worker）
-│   ├── wallet/                 #   Para 钱包（Monad 身份层）
-│   ├── onchain/                #   证书铸造（viem / wagmi / 报告哈希）
 │   ├── App.tsx                 #   四状态根组件
 │   ├── main.tsx                #   应用入口
 │   └── types.ts · index.css · api.ts · settings.ts
@@ -241,7 +234,6 @@ cd backend && go vet ./... && go test ./...   # Go 后端（需 PostgreSQL）
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | 运行拓扑 / 模块边界 / 数据流 / 安全约束 |
 | [backend/README.md](backend/README.md) | Go 后端架构 / API 对照 / 构建与部署 |
 | [docs/deploy/ecs.md](docs/deploy/ecs.md) | ECS 发布流水线 |
-| [docs/monad-onchain.md](docs/monad-onchain.md) · [docs/monad-wallet.md](docs/monad-wallet.md) | 链上证书与 Para 钱包落地全流程 |
 | [docs/alipay-aipay.md](docs/alipay-aipay.md) | 支付宝 AI 付接入 |
 | [docs/realtime-duplex-design.md](docs/realtime-duplex-design.md) · [docs/voice-echo-cancellation.md](docs/voice-echo-cancellation.md) | 全双工语音设计与回声消除 |
 | [docs/stepfun-realtime-notes.md](docs/stepfun-realtime-notes.md) · [docs/voice-realtime-diagnosis.md](docs/voice-realtime-diagnosis.md) · [docs/voice-uml.md](docs/voice-uml.md) | StepFun Realtime 实测 / 诊断 / 时序 |

@@ -17,9 +17,7 @@ Go 后端（backend/，单二进制；Caddy 反代 + TLS）
   └─ 支付宝开放平台（AI 付 / 网页收款，internal/pay 签名）
 
 浏览器本地（0 字节上传）
-  ├─ MediaPipe FaceLandmarker（Web Worker，public/vision/ 模型与 wasm 同源分发）
-  ├─ Para 钱包（Monad Testnet 身份，src/wallet/）
-  └─ 链上证书铸造（viem/wagmi → contracts/InterviewCertificate.sol，src/onchain/）
+  └─ MediaPipe FaceLandmarker（Web Worker，public/vision/ 模型与 wasm 同源分发）
 ```
 
 本地开发：Go 后端默认监听 `:3000`；`pnpm dev` 起 Vite（`:5173`），把 `/api/*`（含 WebSocket）
@@ -29,15 +27,13 @@ Go 后端（backend/，单二进制；Caddy 反代 + TLS）
 
 | 目录 | 职责 | 关键模块 |
 |---|---|---|
-| `src/components/` | 页面组件（四状态：配置/设备检测/房间/报告） | SetupForm · DeviceCheck · RoomStage · InterviewRoom · ReportView · SettingsModal · CertificateSection |
+| `src/components/` | 页面组件（四状态：配置/设备检测/房间/报告） | SetupForm · DeviceCheck · RoomStage · InterviewRoom · ReportView · SettingsModal |
 | `src/engine/` | 前端纯逻辑，无 IO | phaseEngine（四阶段倒计时）· turnTaking（发言权调度）· scoring / reportEngine（打分）· roster / roleSelector（角色）· privacy · deviceCheck · trajectory；scheduler / discussionPlan / panelTurn 为 PRD 参考实现，由 tests/prd 行为断言守护 |
 | `src/services/` | 浏览器 IO 与语音链路 | geminiService（/api/llm 客户端）· realtimeClient（StepFun Realtime）· voiceService / voiceLanes（realtime→Web Speech→文字降级）· echoSuppressor（全双工回声消除）· realtimeVoiceRouter |
 | `src/session/` | 会话编排 | sessionController（状态机）· sessionStore · saveQueue（落库队列）· useSession · transcript |
 | `src/data/` | 数据驱动内容 | topicBank（LGD 精选题库）· roleCards（12 张角色卡）· interviewerCards · llmProviders · avatars / avatarModels |
 | `src/vision/` | 摄像头本地分析 | visionClient（采样调度）· visionWorker（MediaPipe 推理，聚合特征 1Hz） |
-| `src/wallet/` · `src/onchain/` | Monad 身份与证书 | ParaWalletProvider · reportHash（报告哈希锚定）· abi / config |
 | `backend/` | Go 服务端（唯一后端实现） | `internal/httpapi` 路由 · `internal/llm` / `llmroute` / `prompts` · `internal/pay` · `internal/db` + migrations · `internal/config` 运行时配置 |
-| `contracts/` | Foundry 工程 | InterviewCertificate.sol（soulbound 证书 NFT）+ 测试 |
 | `public/` | 静态资产 | avatars/3d/*.glb（13 个角色模型）· vision/（MediaPipe 模型 + wasm） |
 
 ## 3. 关键数据流
@@ -50,7 +46,7 @@ Go 后端（backend/，单二进制；Caddy 反代 + TLS）
 3. **房间**（DISCUSSING）：phaseEngine 倒计时驱动四阶段；turnTaking 按打分公式分配发言权，
    支持抢话（barge-in）与用户保护；语音三通道降级（Realtime 全双工 → Web Speech → 文字）。
 4. **报告**（FINISHED）：规则引擎实算维度分 + LLM 语义分析（/api/sessions/:id/analyze），
-   evidence 引用可定位到原话（engine/evidenceLocator）；可选链上铸证（报告哈希 → Monad）。
+   evidence 引用可定位到原话（engine/evidenceLocator）。
 
 ### 3.2 语音链路
 
