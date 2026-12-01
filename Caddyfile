@@ -70,14 +70,21 @@
 {$DOMAIN} {
 	import app_proxy
 
+	# 证书由 acme.sh（DNS-01 / dns_ali）签发，安装到 /opt/interview/certs 后与 8443 站点共用。
+	# 显式指定 tls 文件 = 不走 ACME：备案前 80/443 从国内直连会被 Beaver 拦，
+	# HTTP-01 / TLS-ALPN-01 都不可靠，DNS-01 是唯一稳定路径。
+	tls /certs/fullchain.pem /certs/key.pem
+
 	# HSTS 只在可信 TLS（CA 签发）上启用；自签证书的 8443 站点不设，
 	# 避免用户在警告页阶段把不可信凭据钉进浏览器。
 	header Strict-Transport-Security "max-age=31536000; includeSubDomains"
 }
 
-# ---- 未备案过渡期：8443 + 自签证书 ----
-# 证书在 ECS 上：/opt/interview/certs/{fullchain,key}.pem（compose 挂载为 /certs）。
-# 域名与公网 IP 都在 SAN 里，两种地址都能开。
+# ---- 8443 站点：备案前的可用入口 ----
+# 证书在 ECS 上：/opt/interview/certs/{fullchain,key}.pem（compose 挂载为 /certs），
+# 由 acme.sh 通过 DNS-01（dns_ali）签发，Let's Encrypt 真证书，浏览器无警告。
+# SAN 只有域名与 *.域名（Let's Encrypt 不给 IP 签），所以 IP 直连会报名称不匹配，
+# 域名访问不受影响。
 https://groupinterview.online:8443, https://47.116.3.23:8443 {
 	import app_proxy
 	tls /certs/fullchain.pem /certs/key.pem
