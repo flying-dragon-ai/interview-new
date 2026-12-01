@@ -10,6 +10,7 @@
 [![pnpm](https://img.shields.io/badge/pnpm-10.28.0-F69220?logo=pnpm)](package.json)
 [![React](https://img.shields.io/badge/React-19-61DAFB?logo=react)](https://react.dev/)
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.8-3178C6?logo=typescript)](https://www.typescriptlang.org/)
+[![Go](https://img.shields.io/badge/Go-1.26-00ADD8?logo=go)](backend/go.mod)
 
 生产域名：**[groupinterview.online](https://groupinterview.online)** · 免注册登录 · 密钥 0 前端暴露
 
@@ -98,7 +99,7 @@ Go 后端（backend/，单二进制 + Caddy 反代）
 
 ## 快速开始
 
-前置：Node 24（[.nvmrc](.nvmrc)）+ pnpm 10.28.0；Go 1.26（后端）；PostgreSQL（可选，未配置走本地模式）。
+前置：Node 24（[.nvmrc](.nvmrc)）+ pnpm 10.28.0；Go 1.26（后端）；PostgreSQL（Go 后端必需，可用 `docker compose --profile localdb up -d db`）。
 
 ```bash
 pnpm install
@@ -115,17 +116,21 @@ Vite 只跑前端；`/api/*`（含 WebSocket）由 `VITE_API_PROXY` 指定的 Go
 `.env.local` 不会被 Go 进程自动加载：启动后端前 `set -a; . ./.env.local; set +a`，或写进 `backend/app.env`。
 
 也可以不碰 env 文件：启动后点页面右上角「配置」，填写厂商 / Base URL / Key 并导入模型，
-值写入 `.runtime-config.json`（gitignored，0600），保存即生效。优先级：运行时配置 > `.env.local` > 代码默认值。
+值写入 `.runtime-config.json`（gitignored，0600），保存即生效。优先级：运行时配置 > 进程环境变量 > 代码默认值。
 用户配置页只显示 LLM 文本与语音；支付宝、数据库、设置页令牌在管理后台 `/admin` 维护（需 `SETTINGS_ADMIN_TOKEN`）。
 静态托管不支持 SPA 路径时用 `/?admin=1` 打开同一管理页面。
 
-### 环境变量（仅服务端，前端 bundle 0 key）
+后端构建（前端 dist + Go 静态二进制）：`bash backend/build.sh`。
+
+### 环境变量（服务端密钥 + 前端公开构建变量）
+
+带 `VITE_` 前缀的会进入前端 bundle，只能放公开配置；其余只由 Go 后端读取。
 
 | 变量 | 用途 | 未配置时行为 |
 |---|---|---|
 | `LLM_PROVIDER` · `DEEPSEEK_API_KEY` · `DEEPSEEK_BASE_URL` · `DEEPSEEK_MODEL` | 文本 LLM（OpenAI 兼容端点，厂商注册表见 [src/data/llmProviders.ts](src/data/llmProviders.ts)） | 题目 / 发言 / 报告不可用，界面提示降级 |
 | `STEPFUN_API_KEY` | ASR / TTS 短时凭证 + Realtime 全双工 | Web Speech 输入 + 文字播报 |
-| `DATABASE_URL` | PostgreSQL 会话 / 转写 / 事件 / 报告落库（部署级固定，设置页只读） | 本地模式：不落库，模拟照常 |
+| `DATABASE_URL` | PostgreSQL 连接串（Go 后端启动必需；设置页只读展示） | 后端拒绝启动（`os.Exit(1)`） |
 | `SETTINGS_ADMIN_TOKEN` | 设置页 / 管理后台 `/admin` 写保护 | 仅本机 / 内网可写 |
 | `VITE_API_PROXY` | 前端 dev 代理目标（Go 后端） | `http://127.0.0.1:3000` |
 | `VITE_PARA_API_KEY` | Para 钱包（公开 key，可上前端） | 钱包 UI 不渲染，匿名可用 |
@@ -150,6 +155,7 @@ interview-new/
 │   └── deploy-ecs.yml          #   ECS：镜像构建 → SSH 部署 → 健康检查 → 回滚
 ├── backend/                    # Go 后端（单二进制）：cmd/ · internal/ · deploy/
 ├── contracts/                  # Foundry 工程：InterviewCertificate（Monad Testnet 10143）
+├── indexer/                    # Envio HyperIndex：链上证书索引（GraphQL）
 ├── docs/                       # 工程文档
 │   ├── ARCHITECTURE.md         #   运行拓扑 / 模块边界 / 安全约束
 │   └── deploy/                 #   ecs.md · github-pages.md
@@ -167,7 +173,7 @@ interview-new/
 │   ├── onchain/                #   证书铸造（viem / wagmi / 报告哈希）
 │   ├── App.tsx                 #   四状态根组件
 │   ├── main.tsx                #   应用入口
-│   └── types.ts · constants.ts · index.css · api.ts · pay.ts · settings.ts
+│   └── types.ts · index.css · api.ts · pay.ts · settings.ts
 ├── tests/                      # 前端 node:test 单元 / 集成 + prd/ 行为断言
 ├── index.html                  # Vite 入口
 ├── app.html                    # 旧链接兼容跳转页
@@ -184,19 +190,25 @@ interview-new/
 | 方法 | 路径 | 说明 |
 |---|---|---|
 | POST | `/api/llm` | LLM 代理：`topic` / `reply` / `feedback` / `analyze`，SSE 流式，服务端限流 |
-| POST | `/api/asr` · `/api/tts` | StepFun 短时凭证签发（`?__route=token`，别名 `/api/asr-token` / `/api/tts-token`） |
-| GET | `/api/realtime-token` | Realtime 全双工会话凭证 |
-| POST/GET | `/api/session` · `/api/sessions` | 会话创建 / 列表 |
+| POST | `/api/asr` · `/api/tts` | StepFun ASR / TTS 代理（SSE 音频流） |
+| POST | `/api/asr-token` · `/api/tts-token` | StepFun 短时凭证签发 |
+| POST | `/api/realtime-token` | Realtime 全双工会话凭证 |
+| WS | `/api/realtime` | StepFun Realtime 代理（服务端持 key，浏览器不直连） |
+| GET/POST/PUT/DELETE | `/api/session` | 会话列表 / 创建 / 状态更新 / 删除 |
 | GET/DELETE | `/api/sessions/:id` | 会话详情 / 级联删除（隐私） |
+| POST/GET | `/api/sessions/:id/visual` | 视觉聚合特征批量入库 / 查询 |
 | POST | `/api/sessions/:id/analyze` | 面后分析（规则引擎 + LLM） |
 | GET | `/api/sessions/:id/report` | 报告 v1.5（维度分 + evidence） |
-| POST/GET | `/api/sessions/:id/visual` | 视觉聚合特征批量入库 / 查询 |
-| POST/GET | `/api/message` | 转写落库 |
-| POST/GET | `/api/events` | 发言权调度事件 |
-| POST/GET | `/api/feedback` | 报告落库 |
-| GET/DELETE | `/api/avatars` | 预设形象（`/presets`）/ 删除上传形象 |
-| GET/PUT | `/api/settings` | 运行时配置（写保护） |
-| POST/GET | `/api/pay` | 支付宝 AI 付 / 网页收款 / 回调验签 |
+| POST/GET | `/api/message` | 转写落库 / 查询 |
+| POST/GET | `/api/events` | 发言权调度事件入库 / 查询 |
+| POST/GET | `/api/feedback` | 报告落库 / 查询 |
+| GET/DELETE | `/api/avatars` · `/api/avatars/presets` | 预设形象 / 删除上传形象 |
+| GET/POST | `/api/settings` | 运行时配置；`?scope=admin` 为管理后台范围，`action=list-models` / `test-llm` 探活 |
+| GET/POST | `/api/pay` | `catalog` / `create` / `query` / `orders` / `balance` / `notify` / `return` / `refund` / `close` |
+| POST | `/api/agent/interview` | AI 按量付费：402 预下单 → 凭证验证 → 运行 → 回放 |
+| GET | `/healthz` · `/metrics` | 健康检查（真探数据库，掉线 503）· Prometheus 指标 |
+
+设置写保护：`SETTINGS_ADMIN_TOKEN` 未设时只允许本机 / 内网写；用户范围只有 LLM 与语音，支付宝 / 数据库 / 安全令牌仅在管理范围。数据库连接目标只读展示，不接受页面填写。
 
 ## 质量门
 
@@ -204,6 +216,7 @@ interview-new/
 pnpm verify        # check:secrets → typecheck → test → build → check:bundle（CI 同款）
 pnpm test:prd      # PRD 一致性行为断言（导入真实模块 / 渲染真实组件）
 pnpm test:e2e      # 真服务端到端（需 Go 后端在 :3000，默认 http://localhost:3000）
+cd backend && go vet ./... && go test ./...   # Go 后端（需 PostgreSQL）
 ```
 
 | 门禁 | 判据 | 实现 |
@@ -212,6 +225,7 @@ pnpm test:e2e      # 真服务端到端（需 Go 后端在 :3000，默认 http:/
 | 类型 0 错误 | `tsc --noEmit` | [tsconfig.json](tsconfig.json) |
 | 单元 / 集成 | 前端引擎 / 语音 / 隐私 / 接线用例 | [tests/](tests/) |
 | PRD 一致性 | 前端契约行为断言 | [tests/prd/](tests/prd/) |
+| Go 后端 | `go vet` / `go build` / `go test` | [backend/](backend/) · [ci.yml](.github/workflows/ci.yml) go job |
 | 构建 | 4096MB 堆保护 | [scripts/build.mjs](scripts/build.mjs) |
 | 产物预算 | 总量 + 单 chunk 双闸，bundle 0 key | [scripts/check-bundle.mjs](scripts/check-bundle.mjs) |
 
@@ -228,6 +242,7 @@ pnpm test:e2e      # 真服务端到端（需 Go 后端在 :3000，默认 http:/
 |---|---|
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | 运行拓扑 / 模块边界 / 数据流 / 安全约束 |
 | [backend/README.md](backend/README.md) | Go 后端架构 / API 对照 / 构建与部署 |
+| [docs/deploy/ecs.md](docs/deploy/ecs.md) · [docs/deploy/github-pages.md](docs/deploy/github-pages.md) | ECS 发布流水线 / Pages 跳转页 |
 | [docs/monad-onchain.md](docs/monad-onchain.md) · [docs/monad-wallet.md](docs/monad-wallet.md) | 链上证书与 Para 钱包落地全流程 |
 | [docs/alipay-aipay.md](docs/alipay-aipay.md) | 支付宝 AI 付接入 |
 | [docs/realtime-duplex-design.md](docs/realtime-duplex-design.md) · [docs/voice-echo-cancellation.md](docs/voice-echo-cancellation.md) | 全双工语音设计与回声消除 |
@@ -238,7 +253,8 @@ pnpm test:e2e      # 真服务端到端（需 Go 后端在 :3000，默认 http:/
 
 ## 开发约定
 
-- Node 24 + pnpm 10.28.0；提交前过 `pnpm verify`，CI 逐项执行同一组门禁。
+- 前端 Node 24 + pnpm 10.28.0，后端 Go 1.26；提交前过 `pnpm verify`，Go 改动跑 `cd backend && go vet ./... && go test ./...`。
+- 前后端边界：`src/` 只发 HTTP/WS，不引入数据库驱动或服务端实现；服务端能力只加在 `backend/`。
 - Conventional Commits（`feat:` / `fix:` / `test:` / `docs:` …），发布永远钉 commit sha。
 - 密钥只进服务端环境变量或 gitignored 运行时配置；任何 key 不进 git、不进 bundle。
 - 原始音视频不上传、默认不保存；转写与聚合特征需用户明确同意（隐私回归见 [tests/privacy.test.ts](tests/privacy.test.ts)）。
