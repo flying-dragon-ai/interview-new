@@ -1,24 +1,42 @@
 {
   "schemaVersion": 2,
-  "generatedAt": "2026-12-01T14:10:00.000Z",
+  "generatedAt": "2026-12-01T07:22:11Z",
   "title": "Design System: LGD Simulator",
   "extensions": {
     "colorMeta": {
-      "manila": { "role": "neutral", "displayName": "Manila Ground", "canonical": "#e7dfd0" },
-      "sheet": { "role": "neutral", "displayName": "Working Sheet", "canonical": "#fbf8f1" },
-      "ink": { "role": "primary", "displayName": "Ink", "canonical": "#211d16" },
-      "pencil": { "role": "neutral", "displayName": "Pencil", "canonical": "#6d6150" },
-      "oxblood-stamp": { "role": "primary", "displayName": "Oxblood Stamp", "canonical": "#a33b2b" },
-      "moss": { "role": "secondary", "displayName": "Moss", "canonical": "#2f6a4e" },
-      "ochre": { "role": "secondary", "displayName": "Ochre", "canonical": "#8a5a12" },
-      "ledger-blue": { "role": "secondary", "displayName": "Ledger Blue", "canonical": "#2c5573" }
+      "canvas": { "role": "neutral", "displayName": "Morning Mist", "canonical": "#edf3ee" },
+      "surface": { "role": "neutral", "displayName": "Warm White", "canonical": "#fffdf8" },
+      "subtle": { "role": "neutral", "displayName": "Mist", "canonical": "#eef4ed" },
+      "ink": { "role": "primary", "displayName": "Ink", "canonical": "#18211c" },
+      "muted": { "role": "neutral", "displayName": "Muted Green-Gray", "canonical": "#627067" },
+      "line": { "role": "neutral", "displayName": "Hairline", "canonical": "#dce3dd" },
+      "strong": { "role": "neutral", "displayName": "Strong Line", "canonical": "#a6b3aa" },
+      "brand": { "role": "primary", "displayName": "Black Ink", "canonical": "#111714" },
+      "brand-soft": { "role": "neutral", "displayName": "Soft Brand Gray", "canonical": "#627067" },
+      "accent": { "role": "secondary", "displayName": "Sage Light", "canonical": "#cfe0c3" },
+      "success": { "role": "secondary", "displayName": "Deep Sage", "canonical": "#3f6b4f" },
+      "warning": { "role": "secondary", "displayName": "Ochre", "canonical": "#956a2f" },
+      "danger": { "role": "secondary", "displayName": "Coral", "canonical": "#a8493c" },
+      "info": { "role": "secondary", "displayName": "Rain Blue", "canonical": "#4d7c91" }
+    },
+    "typographyMeta": {
+      "display-xl": { "displayName": "Dawn Promise", "purpose": "The home hero promise only." },
+      "display": { "displayName": "Page Display", "purpose": "Page titles and report title." },
+      "headline": { "displayName": "Section Headline", "purpose": "Setup and report section headings." },
+      "title": { "displayName": "Card Title", "purpose": "Card, dialog, and working-sheet titles." },
+      "body": { "displayName": "Working Body", "purpose": "Forms, transcript, and evidence." },
+      "body-small": { "displayName": "Quiet Metadata", "purpose": "Help text, timestamps, and receipt rows." },
+      "label": { "displayName": "Control Label", "purpose": "Field labels, chips, and control text." },
+      "micro": { "displayName": "Tracked Micro", "purpose": "Status pills and uppercase metadata." }
     },
     "shadows": [
-      { "name": "lifted-dialog", "value": "0 18px 50px #211d1633", "purpose": "Protected overlays only." },
-      { "name": "reading-card", "value": "0 14px 36px #211d1622", "purpose": "The room reading sheet when it lifts over the transcript." }
+      { "name": "working-card", "value": "0 20px 55px -42px #30483b66, 0 1px 2px #30483b0a", "purpose": "Setup sheets, aside cards, room column, report rows." },
+      { "name": "hero-horizon", "value": "0 40px 100px -70px #3a5b4c99", "purpose": "The single home hero." },
+      { "name": "lifted-dialog", "value": "0 40px 100px -45px #1b2a2266", "purpose": "Configuration modal, evidence locator, reading sheet." },
+      { "name": "status-pill", "value": "0 8px 20px -18px #30483b55", "purpose": "Compact nav status, used sparingly." }
     ],
     "motion": [
-      { "name": "state-ease", "value": "160ms ease", "purpose": "Hover and state transitions." }
+      { "name": "state-ease", "value": "180ms ease", "purpose": "Hover, focus, and state transitions." }
     ],
     "breakpoints": [
       { "name": "tablet", "value": "1023px" },
@@ -31,57 +49,81 @@
       "name": "Primary Button",
       "kind": "button",
       "refersTo": "button-primary",
-      "description": "Ink-filled action with sheet text; one per task footer.",
-      "html": "<button class=\"ds-btn-primary\">保存配置</button>",
-      "css": ".ds-btn-primary{background:#211d16;color:#fbf8f1;border:1px solid #211d16;border-radius:3px;min-height:40px;padding:10px 18px;font:600 14px/1.4 'PingFang SC','Microsoft YaHei',system-ui,sans-serif}.ds-btn-primary:hover{background:#3b3328}"
+      "description": "Ink-filled pill action; one per task footer.",
+      "html": "<button class=\"ds-btn-primary\">进入面试房间</button>",
+      "css": ".ds-btn-primary{background:#111714;color:#fffdf8;border:1px solid #111714;border-radius:999px;min-height:42px;padding:11px 20px;font:600 14px/1.4 'PingFang SC','Microsoft YaHei',system-ui,sans-serif;box-shadow:0 14px 30px -20px #11171488}.ds-btn-primary:hover{background:#2d3931;border-color:#2d3931}"
     },
     {
-      "name": "Status Stamp",
+      "name": "Status Pill",
       "kind": "custom",
-      "description": "Double-rule stamp for verified, pending, admin, or completed states.",
-      "html": "<span class=\"ds-stamp\">已配置</span>",
-      "css": ".ds-stamp{display:inline-flex;border:1.5px double #2f6a4e;color:#2f6a4e;border-radius:2px;padding:3px 8px;font:700 10px/1.4 'PingFang SC','Microsoft YaHei',system-ui,sans-serif;letter-spacing:.12em;transform:rotate(-1deg)}"
+      "description": "Soft rounded state pill with a dot; replaces the old dossier stamp.",
+      "html": "<span class=\"ds-status\">评估完成</span>",
+      "css": ".ds-status{display:inline-flex;align-items:center;gap:6px;background:#edf6ef;border:1px solid #d8eadc;color:#3f6b4f;border-radius:999px;padding:4px 10px;font:700 11px/1.4 'PingFang SC','Microsoft YaHei',system-ui,sans-serif;letter-spacing:.08em;text-transform:uppercase}.ds-status:before{content:'';width:5px;height:5px;border-radius:50%;background:currentColor;opacity:.8}"
     },
     {
       "name": "Working Sheet",
       "kind": "card",
       "refersTo": "panel",
-      "description": "Paper sheet surface separated by one-pixel rules; no shadow at rest.",
-      "html": "<section class=\"ds-sheet\">…</section>",
-      "css": ".ds-sheet{background:#fbf8f1;border:1px solid #cdc1ae;border-radius:3px;padding:20px 24px;color:#211d16}"
+      "description": "Warm-white surface with a hairline border and ambient lift.",
+      "html": "<section class=\"ds-sheet\">练习配置</section>",
+      "css": ".ds-sheet{background:#fffdf8;border:1px solid #e5ebe5;border-radius:16px;padding:20px 24px;color:#18211c;box-shadow:0 20px 55px -42px #30483b66,0 1px 2px #30483b0a}"
     },
     {
-      "name": "Receipt Row",
-      "kind": "custom",
-      "description": "Dotted metadata row proving a configured value or status.",
-      "html": "<div class=\"ds-receipt\"><span>终点</span><b>step_plan/v1</b></div>",
-      "css": ".ds-receipt{display:flex;justify-content:space-between;gap:12px;padding:7px 0;border-bottom:1px dotted #cdc1ae;font:12px/1.6 'PingFang SC','Microsoft YaHei',system-ui,sans-serif;color:#6d6150}.ds-receipt b{color:#211d16;font-weight:600}"
+      "name": "Chip",
+      "kind": "chip",
+      "refersTo": "chip",
+      "description": "Quiet pill for metadata and capability labels.",
+      "html": "<span class=\"ds-chip\">实时语音</span>",
+      "css": ".ds-chip{display:inline-flex;align-items:center;gap:5px;min-height:24px;background:#f1f6f0;color:#627067;border:1px solid #e1e9e1;border-radius:999px;padding:2px 9px;font:600 11px/1.5 'PingFang SC','Microsoft YaHei',system-ui,sans-serif}"
+    },
+    {
+      "name": "Text Input",
+      "kind": "input",
+      "refersTo": "input",
+      "description": "Standard 46px field with a rain-blue focus ring.",
+      "html": "<input class=\"ds-input\" placeholder=\"例如：字节跳动\">",
+      "css": ".ds-input{border:1px solid #dce3dd;background:#fffdf8;border-radius:12px;color:#18211c;min-height:46px;padding:11px 13px;font:400 14px/1.5 'PingFang SC','Microsoft YaHei',system-ui,sans-serif}.ds-input:focus{border-color:#4d7c91;box-shadow:0 0 0 4px #4d7c9117;outline:none}"
+    },
+    {
+      "name": "Top Navigation",
+      "kind": "nav",
+      "description": "Sticky opaque mist bar with brand pebble, status pill, and text actions.",
+      "html": "<nav class=\"ds-nav\"><b>LGD Simulator</b><span>配置</span></nav>",
+      "css": ".ds-nav{position:sticky;top:0;z-index:30;background:#edf3ee;border-bottom:1px solid #e5ebe5;padding:10px 24px;box-shadow:0 8px 30px -28px #30483b55;color:#18211c;font:600 14px/1.6 'PingFang SC','Microsoft YaHei',system-ui,sans-serif}"
     }
   ],
   "narrative": {
-    "northStar": "The Interview Dossier",
-    "overview": "A working case file on the desk before a real interview: manila paper, a clean sheet for the task, ink rules, and a small number of oxblood stamps that say what is verified, pending, or closed. The interface must remain a working product, not a folder prop.",
+    "northStar": "The Quiet Dawn Studio",
+    "overview": "A practice room at first light: pale sky, sage mist, a soft band of meadow green on the horizon, and the work laid out in warm-white sheets. The interface should feel like the calm before a real interview, not a corporate assessment dashboard. Atmosphere lives in the page ground and one hero wash on the home screen; it never becomes a marketing poster or a decorative illustration that competes with the task.",
     "keyCharacteristics": [
-      "Manila ground, warm sheet surfaces, ink text, oxblood status stamps.",
-      "Chinese serif for document titles and score numerals; system CJK sans for controls and body.",
-      "One-pixel rules and dotted receipts instead of glass, blur, gradient text, or floating cards.",
-      "Dense but calm: every state is named, every score points back to evidence."
+      "Dawn-sky wash over pale sage-mist ground, with sage as the only ambient accent.",
+      "Oversized Chinese serif for the home promise and report numerals; plain sans for every control.",
+      "Soft floating surfaces: 16px cards, 22px working sheets, pill controls, ambient shadows.",
+      "One signature gesture: the home hero rises like a horizon, with a blurred meadow band.",
+      "Calm density: generous outer space, compact working rows, one primary action per task."
     ],
     "rules": [
-      { "name": "The Stamp Rule", "body": "Status is a stamp, not a pill; it names a real state and never decorates a heading.", "section": "colors" },
-      { "name": "The Two-Voice Rule", "body": "Serif for document titles and score numerals only; sans for everything the user operates.", "section": "typography" },
-      { "name": "The Flat-By-Default Rule", "body": "Cards do not cast shadows; depth exists only for temporary overlays.", "section": "elevation" }
+      { "name": "The Horizon Rule", "body": "One ambient wash per page. The home screen adds exactly one hero horizon; inner screens keep the page ground. Never add a third gradient inside a card, button, or transcript bubble.", "section": "colors" },
+      { "name": "The State Is Not Decoration Rule", "body": "Sage, ochre, coral, and rain blue appear only when they label a real state or link.", "section": "colors" },
+      { "name": "The Two-Voice Rule", "body": "Serif is for the product promise, page titles, section titles, and score numerals. Sans is for buttons, inputs, labels, timestamps, transcript, and every line a user operates.", "section": "typography" },
+      { "name": "The Quiet Surface Rule", "body": "Surfaces are flat in structure but softly lifted in light. A shadow indicates a working layer that floats above the page; it never substitutes for a border or hierarchy decision.", "section": "elevation" }
     ],
     "dos": [
-      "Do use rules, dotted receipt lines, and paper tints to group information.",
-      "Do keep one ink-filled primary action per task footer.",
-      "Do show masked secrets as masked placeholders, never real values."
+      "Do keep atmosphere in the page wash and the single home hero; working surfaces stay warm white.",
+      "Do use the serif for the home promise, page titles, section titles, and score numerals only.",
+      "Do use pills for actions and status; use 16px cards for working content.",
+      "Do keep the primary action ink-filled and singular in each task footer.",
+      "Do show masked secrets as masked placeholders; never render a real secret.",
+      "Do preserve standard semantic controls, keyboard operation, visible focus, and reduced-motion behavior."
     ],
     "donts": [
-      "Don't use glass, backdrop blur, gradient text, or colored halos.",
-      "Don't use hard offset shadows or one-sided accent bars.",
-      "Don't turn every row into a rounded card or nest cards.",
-      "Don't use serif in buttons, labels, table headers, or transcript body."
+      "Don't turn the app into a marketing poster; the working form, room, transcript, and report stay first.",
+      "Don't copy the reference's landscape, logo, copy, or exact layout; borrow the light, not the scene.",
+      "Don't use glass, backdrop blur, gradient text, colored halos, or hard offset shadows.",
+      "Don't add a second ambient gradient inside a card, button, or modal.",
+      "Don't put serif in buttons, field labels, table headers, or transcript body.",
+      "Don't turn every row into a nested card; divide dense rows with hairlines and space.",
+      "Don't use a status color as page decoration; sage, ochre, coral, and rain blue only carry state or links."
     ]
   }
 }

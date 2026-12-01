@@ -202,8 +202,11 @@ const App: React.FC = () => {
       <div className="glass-nav px-4 md:px-6 py-2.5">
         <div className="max-w-6xl mx-auto flex flex-wrap justify-between items-center gap-2">
           <div className="app-brand">
-            <span className="app-brand-name">LGD Simulator</span>
-            <span className="app-brand-sub">Interview practice file</span>
+            <span className="brand-mark" aria-hidden="true">L</span>
+            <span className="app-brand-text">
+              <span className="app-brand-name">LGD Simulator</span>
+              <span className="app-brand-sub">AI interview studio</span>
+            </span>
           </div>
           <div className="app-status" aria-live="polite">
             <span>档案状态</span>
@@ -247,6 +250,15 @@ const App: React.FC = () => {
       >
         {state.status === 'IDLE' && (
           <div className="max-w-[1180px] mx-auto">
+            <section className="home-hero">
+              <h1>从一句话，<span>练到一场好面试。</span></h1>
+              <p>AI 主持与候选人、全双工实时语音、可回溯的评估报告。无需账号，打开就能练。</p>
+              <div className="hero-meta" aria-label="产品能力">
+                <span>实时语音</span>
+                <span>3 位 AI 候选人</span>
+                <span>证据可回溯</span>
+              </div>
+            </section>
             <SetupForm onStart={startPreparation} />
           </div>
         )}

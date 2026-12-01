@@ -27,8 +27,11 @@ const AdminPage: React.FC = () => {
         <header className="admin-header">
           <div>
             <div className="app-brand">
-              <span className="app-brand-name">LGD Simulator</span>
-              <span className="app-brand-sub">Deployment dossier</span>
+              <span className="brand-mark" aria-hidden="true">L</span>
+              <span className="app-brand-text">
+                <span className="app-brand-name">LGD Simulator</span>
+                <span className="app-brand-sub">Deployment console</span>
+              </span>
             </div>
             <h1 className="text-xl md:text-2xl text-ink mt-3">管理后台</h1>
             <p className="text-xs text-muted mt-1">

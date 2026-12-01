@@ -91,7 +91,7 @@ const CountdownRing: React.FC<{ remainingMs: number; progress: number; label: st
       </svg>
       <div className="absolute inset-0 flex flex-col items-center justify-center">
         <span className="text-xs font-bold text-ink tabular-nums">{formatCountdown(remainingMs)}</span>
-        <span className="text-xs text-muted">{label}</span>
+        <span className="countdown-label text-xs text-muted">{label}</span>
       </div>
     </div>
   );

@@ -60,7 +60,7 @@ export const checks = [
     async run() {
       const css = read('src/index.css');
       assert.ok(/\.glass-modal[^{]*\{[^}]*background:\s*var\(--color-surface\)/.test(css), '弹窗缺少不透明底色（会透字）');
-      assert.ok(/\.glass-modal-backdrop\s*\{[^}]*background:\s*#211d1677/.test(css), '弹窗缺少统一深色遮罩');
+      assert.ok(/\.glass-modal-backdrop\s*\{[^}]*background:\s*#18211c66/.test(css), '弹窗缺少统一深色遮罩');
       // 房间题目弹窗与报告证据弹窗必须复用同一套弹窗样式
       for (const f of ['src/components/RoomStage.tsx', 'src/components/ReportView.tsx']) {
         const src = read(f);

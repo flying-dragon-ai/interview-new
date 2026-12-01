@@ -101,7 +101,7 @@ const SetupForm: React.FC<SetupFormProps> = ({ onStart, initialFormat = 'lgd' })
     <div className="setup-page">
       <header className="setup-heading">
         <div>
-          <h1>开始一场面试练习</h1>
+          <h2>练习配置</h2>
           <p className="setup-sub">填写档案，检查设备，进入一场按真实时间运行的面试。题目在进入房间后揭示。</p>
         </div>
         <span className="status-stamp status-stamp--muted">未开始</span>

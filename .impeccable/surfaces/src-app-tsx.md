@@ -7,22 +7,22 @@ related_targets: ["src/components/SettingsModal.tsx","src/components/AdminPage.t
 
 # Direction contract
 
-seed: fea836f23d718eda
+seed: none (pinned by user: https://promptoy.com/zh)
 
 THESIS
-The interview is a working case file, not a SaaS dashboard. Every stage is a sheet in one dossier, and every claim carries a visible stamp. Refuse the hero-metric landing page, the floating card grid, and the neon/glass AI look.
+A quiet dawn practice studio. The interface opens like a calm morning before an interview: airy sky, pale meadow light, oversized serif type, and softly floating surfaces. It refuses the warm-paper dossier, the corporate SaaS dashboard, and the generic AI gradient landing page.
 
 OWN-WORLD
-Manila ground `#e7dfd0`, sheet `#fbf8f1`, ink `#211d16`, oxblood `#a33b2b`, moss `#2f6a4e`, ochre `#a36a12`, blue `#2c5573`. One-pixel rules, 2–4px radii, serif display for document titles and score numerals, system CJK sans for controls and body, tabular numerals. No gradients, no glass, no decorative shadows. Signature: double-rule status stamp + dotted receipt rows.
+Sky `#dff2fb` through `#e7f4ee`, morning mist `#edf3ee`, sage `#cfe0c3`, deep ink `#18211c`, muted `#627067`, hairline `#dce3dd`, black `#111714` for primary actions. Songti / Noto Serif SC display; system CJK sans for UI. 16px cards, 22px sheets, 24px dialogs, 28px hero, pill buttons, soft ambient shadows, one horizon band. Signature: the dawn horizon behind the first viewport and a soft floating status pebble.
 
 STORY
-The user is preparing for a real interview. They should see what the room knows, what is still a draft, and what to do next, without decoding a dashboard. The report should feel like a filed assessment they can defend, not a score game.
+The user is about to practice a real interview. The page should lower the temperature, make the next action obvious, and keep every working control familiar. The atmosphere is calm confidence; the product is still a working room, not a poster.
 
 FIRST VIEWPORT
-A 58px standard top bar with product name and task actions; a 248px left file rail of configuration sections or interview stages; a large paper sheet as the working surface; a 300px right receipt rail for validation state and the next action. Primary action at the bottom right of the sheet. On mobile the rails collapse into section tabs and the receipt becomes an inline status strip.
+A cream navigation bar with a dark pebble mark and text actions; a large serif headline on the dawn band; a concise sentence of product proof; then the setup sheet and a floating "本场档案" card. Primary action is a black pill. No decorative hero cards, no eyebrow label.
 
 FORM
-Operate. Standard web navigation, tabs, inputs, selects, buttons, dialogs, and focus behavior. The dossier world supplies only type, palette, density, and the stamp/receipt signature; it never replaces navigation or controls. Motion is one stamp landing/active-row move at 180ms, disabled under reduced motion.
+Operate. Standard web navigation, tabs, inputs, selects, buttons, dialogs and focus behavior. The world supplies only type, palette, density and one signature: the dawn horizon and soft status pebble. It never replaces the app's layout or affordances. Rounded 16px cards, pill buttons, soft 180ms state transitions; reduced motion respected.
 
 RISK
-A dossier can become a costume. Keep the shell a working product, not a folder on a desk: paper is the ground, not a prop; no fake handwriting, no taped-on photos, no file-folder clip art.
+Promptoy is a Persuade landing page. Copying its full-bleed illustration or marketing composition into an interview tool would turn the product into a poster. Keep the working form, room, transcript and report in front; use atmosphere as the ground, not as a scene. Do not copy Promptoy assets, logo, or copy.
