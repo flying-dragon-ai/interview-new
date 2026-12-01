@@ -1,21 +1,6 @@
 import path from 'path';
 import { defineConfig, loadEnv, type PluginOption } from 'vite';
 import react from '@vitejs/plugin-react';
-import { writeFileSync } from 'fs';
-
-// 插件：在构建后创建 .nojekyll 文件
-const nojekyllPlugin = () => {
-  return {
-    name: 'nojekyll',
-    closeBundle() {
-      try {
-        writeFileSync(path.resolve(__dirname, 'dist/.nojekyll'), '');
-      } catch (error) {
-        // 忽略错误，文件可能已经存在
-      }
-    },
-  };
-};
 
 // 修复：视觉 worker 加载 MediaPipe wasm 报
 // "Failed to load url /vision/wasm/vision_wasm_module_internal.js ... This file is in /public"
@@ -70,7 +55,7 @@ export default defineConfig(({ mode }) => {
         },
       },
     },
-    plugins: [react(), nojekyllPlugin(), stripViteImportQueryForVisionWasm()],
+    plugins: [react(), stripViteImportQueryForVisionWasm()],
     resolve: {
       alias: {
         '@': path.resolve(__dirname, 'src'),

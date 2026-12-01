@@ -1,7 +1,7 @@
 # 架构说明
 
 > 本文描述运行拓扑与模块边界。目录职责见 [README](../README.md) 的「项目结构」；
-> 部署落地见 [deploy/ecs.md](deploy/ecs.md) 与 [deploy/github-pages.md](deploy/github-pages.md)。
+> 部署落地见 [deploy/ecs.md](deploy/ecs.md)。
 
 ## 1. 运行拓扑
 

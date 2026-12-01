@@ -136,7 +136,7 @@ Vite 只跑前端；`/api/*`（含 WebSocket）由 `VITE_API_PROXY` 指定的 Go
 | `VITE_PARA_API_KEY` | Para 钱包（公开 key，可上前端） | 钱包 UI 不渲染，匿名可用 |
 | `VITE_CERT_ADDRESS` · `VITE_ENVIO_GRAPHQL_URL` | 链上证书合约 + 索引器 | 铸证 UI 不渲染 |
 | `ALIPAY_*` | 支付宝 AI 付 / 网页收款 | `/api/pay` 返回 503 |
-| `VITE_BASE_PATH` | GitHub Pages 基路径 | `/` |
+| `VITE_BASE_PATH` | 子路径部署基路径 | `/` |
 
 完整字段与厂商切换示例见 [.env.example](.env.example)。
 
@@ -151,14 +151,13 @@ Go 后端启动时自动执行 `backend/internal/db/migrations`（`schema_migrat
 interview-new/
 ├── .github/workflows/          # CI 门禁与发布流水线
 │   ├── ci.yml                  #   verify：密钥 / 类型 / 测试 / 构建 / 体积
-│   ├── deploy-pages.yml        #   GitHub Pages 预览（手动触发）
 │   └── deploy-ecs.yml          #   ECS：镜像构建 → SSH 部署 → 健康检查 → 回滚
 ├── backend/                    # Go 后端（单二进制）：cmd/ · internal/ · deploy/
 ├── contracts/                  # Foundry 工程：InterviewCertificate（Monad Testnet 10143）
 ├── indexer/                    # Envio HyperIndex：链上证书索引（GraphQL）
 ├── docs/                       # 工程文档
 │   ├── ARCHITECTURE.md         #   运行拓扑 / 模块边界 / 安全约束
-│   └── deploy/                 #   ecs.md · github-pages.md
+│   └── deploy/                 #   ecs.md
 ├── public/                     # 静态资产：avatars/3d/*.glb · vision/（MediaPipe 模型 + wasm）
 ├── scripts/                    # 前端构建 / 检查 / 资产与部署脚本
 │   └── ecs/                    #   机上部署与引导（deploy.sh · bootstrap.sh）
@@ -234,7 +233,6 @@ cd backend && go vet ./... && go test ./...   # Go 后端（需 PostgreSQL）
 | 链路 | 定位 | 触发 | 文档 |
 |---|---|---|---|
 | **ECS Docker + Caddy** | 生产主链路（Go 单二进制 + 前端静态产物） | push `main` → 镜像 → SSH + 健康检查 + 自动回滚 | [docs/deploy/ecs.md](docs/deploy/ecs.md) |
-| **GitHub Pages** | 纯 UI 预览跳转页（无 API） | 手动 `workflow_dispatch` | [docs/deploy/github-pages.md](docs/deploy/github-pages.md) |
 
 ## 文档索引
 
@@ -242,7 +240,7 @@ cd backend && go vet ./... && go test ./...   # Go 后端（需 PostgreSQL）
 |---|---|
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | 运行拓扑 / 模块边界 / 数据流 / 安全约束 |
 | [backend/README.md](backend/README.md) | Go 后端架构 / API 对照 / 构建与部署 |
-| [docs/deploy/ecs.md](docs/deploy/ecs.md) · [docs/deploy/github-pages.md](docs/deploy/github-pages.md) | ECS 发布流水线 / Pages 跳转页 |
+| [docs/deploy/ecs.md](docs/deploy/ecs.md) | ECS 发布流水线 |
 | [docs/monad-onchain.md](docs/monad-onchain.md) · [docs/monad-wallet.md](docs/monad-wallet.md) | 链上证书与 Para 钱包落地全流程 |
 | [docs/alipay-aipay.md](docs/alipay-aipay.md) | 支付宝 AI 付接入 |
 | [docs/realtime-duplex-design.md](docs/realtime-duplex-design.md) · [docs/voice-echo-cancellation.md](docs/voice-echo-cancellation.md) | 全双工语音设计与回声消除 |
