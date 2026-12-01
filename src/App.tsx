@@ -187,15 +187,30 @@ const App: React.FC = () => {
     setConsent(false);
   };
 
+  const statusLabel =
+    state.status === 'IDLE'
+      ? '未开始'
+      : state.status === 'PREPARING'
+        ? '设备检测'
+        : state.status === 'DISCUSSING'
+          ? '面试进行中'
+          : '报告已归档';
+
   return (
     <div className="product-app min-h-screen" data-page={state.status}>
-      {state.status !== 'DISCUSSING' && state.status !== 'FINISHED' ? (
-      <div className="glass-nav px-4 md:px-6 py-3">
+      {state.status !== 'DISCUSSING' ? (
+      <div className="glass-nav px-4 md:px-6 py-2.5">
         <div className="max-w-6xl mx-auto flex flex-wrap justify-between items-center gap-2">
-          <div className="text-base md:text-lg font-bold text-gradient-brand tracking-tight whitespace-nowrap shrink-0">
-            LGD Simulator
+          <div className="app-brand">
+            <span className="app-brand-name">LGD Simulator</span>
+            <span className="app-brand-sub">Interview practice file</span>
           </div>
-          <div className="flex flex-wrap items-center justify-end gap-1.5 md:gap-4 min-w-0">
+          <div className="app-status" aria-live="polite">
+            <span>档案状态</span>
+            <b>{statusLabel}</b>
+            {state.company ? <span className="hidden md:inline">· {state.company}</span> : null}
+          </div>
+          <div className="app-nav-actions">
             {!dbAvailable && state.status !== 'IDLE' && (
               <span className="glass-chip badge-warning text-xs px-2 py-0.5 whitespace-nowrap hidden sm:inline">
                 本地模式（服务端不可用）
@@ -231,13 +246,13 @@ const App: React.FC = () => {
         className={state.status === 'DISCUSSING' ? 'product-content room-content' : 'product-content p-4 md:p-6'}
       >
         {state.status === 'IDLE' && (
-          <div className="max-w-5xl mx-auto">
+          <div className="max-w-[1180px] mx-auto">
             <SetupForm onStart={startPreparation} />
           </div>
         )}
 
         {state.status === 'PREPARING' && (
-          <div className="max-w-2xl mx-auto">
+          <div className="max-w-4xl mx-auto">
             <DeviceCheck onReady={enterRoom} onBack={restart} format={state.format} />
           </div>
         )}
@@ -263,7 +278,7 @@ const App: React.FC = () => {
         )}
 
         {state.status === 'FINISHED' && (
-          <div className="max-w-4xl mx-auto">
+          <div className="max-w-[1080px] mx-auto">
             {isLoadingFeedback ? (
               <div className="flex flex-col items-center justify-center py-20">
                 <div className="relative">

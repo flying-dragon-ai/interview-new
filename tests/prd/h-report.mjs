@@ -66,11 +66,11 @@ export const checks = [
     },
   },
   {
-    id: 'H5', area, title: '综合得分环形图',
+    id: 'H5', area, title: '综合得分档案块',
     async run() {
       const C = await load('src/components/ReportView.tsx');
       const html = render(C, { report: lgdReport(), onRestart() {}, onDelete() {}, onLocate() {} });
-      assert.ok(/data-testid="score-ring"/.test(html), '缺少环形图');
+      assert.ok(/data-testid="score-ring"/.test(html), '缺少总分档案块');
       contains(html, '82');
     },
   },

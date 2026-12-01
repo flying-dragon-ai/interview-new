@@ -22,18 +22,25 @@ const AdminPage: React.FC = () => {
   }, []);
 
   return (
-    <div className="product-app min-h-screen">
-      <div className="max-w-5xl mx-auto px-4 py-6 md:py-10">
-        <header className="flex items-start justify-between gap-4 mb-4">
+    <div className="product-app admin-page">
+      <div className="admin-shell">
+        <header className="admin-header">
           <div>
-            <h1 className="text-xl md:text-2xl font-bold text-ink">管理后台</h1>
+            <div className="app-brand">
+              <span className="app-brand-name">LGD Simulator</span>
+              <span className="app-brand-sub">Deployment dossier</span>
+            </div>
+            <h1 className="text-xl md:text-2xl text-ink mt-3">管理后台</h1>
             <p className="text-xs text-muted mt-1">
               部署级配置：支付宝、数据库、安全令牌，以及 LLM 文本 / 语音。
             </p>
           </div>
-          <a href={home} className="glass-btn-ghost text-xs md:text-sm px-3 py-1.5 whitespace-nowrap">
-            返回应用
-          </a>
+          <div className="flex items-center gap-3">
+            <span className="status-stamp status-stamp--info">管理员</span>
+            <a href={home} className="glass-btn-ghost text-xs md:text-sm px-3 py-1.5 whitespace-nowrap">
+              返回应用
+            </a>
+          </div>
         </header>
 
         <SettingsModal

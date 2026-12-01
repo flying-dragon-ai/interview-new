@@ -26,20 +26,6 @@ export interface SetupFormProps {
   initialFormat?: InterviewFormat;
 }
 
-/** 液态玻璃：把指针位置写入 CSS 变量，只触发该卡片的合成，不引起重渲染。 */
-const trackGlassHighlight = (e: React.PointerEvent<HTMLElement>) => {
-  if (e.pointerType === 'touch') return;
-  const el = e.currentTarget;
-  const rect = el.getBoundingClientRect();
-  el.style.setProperty('--glass-x', `${((e.clientX - rect.left) / rect.width) * 100}%`);
-  el.style.setProperty('--glass-y', `${((e.clientY - rect.top) / rect.height) * 100}%`);
-};
-
-const resetGlassHighlight = (e: React.PointerEvent<HTMLElement>) => {
-  e.currentTarget.style.setProperty('--glass-x', '18%');
-  e.currentTarget.style.setProperty('--glass-y', '0%');
-};
-
 const SetupForm: React.FC<SetupFormProps> = ({ onStart, initialFormat = 'lgd' }) => {
   const [company, setCompany] = useState('');
   const [jobTitle, setJobTitle] = useState('');
@@ -107,9 +93,21 @@ const SetupForm: React.FC<SetupFormProps> = ({ onStart, initialFormat = 'lgd' })
     });
   };
 
+  const topicLabel = LGD_TOPIC_TYPES.find((t) => t.id === topicType)?.label ?? '商业案例';
+  const formatLabel = format === 'lgd' ? '无领导小组讨论' : '结构化单面';
+  const durationLabel = format === 'lgd' ? '约 23 分钟' : '约 12 分钟';
+
   return (
     <div className="setup-page">
-      <header className="setup-heading"><h1>开始一场面试练习</h1></header>
+      <header className="setup-heading">
+        <div>
+          <h1>开始一场面试练习</h1>
+          <p className="setup-sub">填写档案，检查设备，进入一场按真实时间运行的面试。题目在进入房间后揭示。</p>
+        </div>
+        <span className="status-stamp status-stamp--muted">未开始</span>
+      </header>
+      <div className="setup-layout">
+        <div className="setup-main">
       <div className="setup-fields">
         <label><span className="field-label">目标公司 *</span><input value={company} onChange={(e) => setCompany(e.target.value)} placeholder="例如：字节跳动" className="glass-input w-full" autoComplete="organization" /></label>
         <label><span className="field-label">应聘岗位 *</span><input value={jobTitle} onChange={(e) => setJobTitle(e.target.value)} placeholder="例如：产品经理" className="glass-input w-full" /></label>
@@ -147,7 +145,7 @@ const SetupForm: React.FC<SetupFormProps> = ({ onStart, initialFormat = 'lgd' })
               {candidates.map((c) => {
                 return (
                   <div key={c.id} className="persona-cell">
-                    <div className="persona-option" data-active="false" onPointerMove={trackGlassHighlight} onPointerLeave={resetGlassHighlight}>
+                    <div className="persona-option" data-active="false">
                       <span className="persona-avatar" aria-hidden="true">{c.name.slice(0, 1)}</span>
                       <strong>{c.name}</strong>
                       <span>{c.persona.traits.slice(0, 2).join(' · ')}</span>
@@ -170,7 +168,7 @@ const SetupForm: React.FC<SetupFormProps> = ({ onStart, initialFormat = 'lgd' })
             const active = effectiveInterviewers.some((x) => x.id === i.id);
             return (
               <div key={i.id} className="persona-cell">
-                <button type="button" onClick={() => toggleInterviewer(i.id)} aria-pressed={active} data-active={active} className="persona-option" onPointerMove={trackGlassHighlight} onPointerLeave={resetGlassHighlight}>
+                <button type="button" onClick={() => toggleInterviewer(i.id)} aria-pressed={active} data-active={active} className="persona-option">
                   <span className="persona-avatar" aria-hidden="true">{i.name.slice(0, 1)}</span>
                   <strong>{i.name}</strong><span>{i.title}</span><small>{i.archetype} · {i.yearsExperience} 年经验</small><span className="persona-check" aria-hidden="true">{active ? '✓' : ''}</span>
                 </button>
@@ -181,6 +179,39 @@ const SetupForm: React.FC<SetupFormProps> = ({ onStart, initialFormat = 'lgd' })
       )}
       {errors.length > 0 && <ul className="setup-errors" role="alert">{errors.map((e) => <li key={e}>{e}</li>)}</ul>}
       <div className="setup-submit"><button type="button" onClick={handleStart} className="glass-btn-primary">进入面试房间 <span aria-hidden="true">↗</span></button></div>
+        </div>
+        <aside className="setup-aside" aria-label="本场档案">
+          <div className="aside-block">
+            <h2>本场档案</h2>
+            <dl>
+              <div><dt>模式</dt><dd>{formatLabel}</dd></div>
+              <div><dt>题型</dt><dd>{format === 'lgd' ? topicLabel : '按岗位即时生成'}</dd></div>
+              <div><dt>时长</dt><dd>{durationLabel}</dd></div>
+              <div><dt>房间</dt><dd>{format === 'lgd' ? '1 主持 + 3 候选人' : `${panelSize} 位面试官`}</dd></div>
+            </dl>
+          </div>
+          <div className="aside-block">
+            <h2>流程</h2>
+            {format === 'lgd' ? (
+              <ol>
+                <li>审题 30 秒</li>
+                <li>自我介绍 4 分钟</li>
+                <li>自由讨论 15 分钟</li>
+                <li>总结陈词 3 分钟</li>
+              </ol>
+            ) : (
+              <ol>
+                <li>自我介绍 1 分钟</li>
+                <li>面试官问答 8–10 分钟</li>
+                <li>反问 2 分钟</li>
+              </ol>
+            )}
+          </div>
+          <div className="aside-note">
+            摄像头分析全部在浏览器本地完成，原始视频 0 字节上传。转写与聚合特征需要你明确同意后才会保存。
+          </div>
+        </aside>
+      </div>
     </div>
   );
 };

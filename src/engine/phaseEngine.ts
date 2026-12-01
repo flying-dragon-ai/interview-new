@@ -62,7 +62,7 @@ export const LGD_PHASES: PhaseDef[] = [
     promptPhase: '引导与总结陈词',
     durationMs: 3 * 60 * 1000,
     allowSpeech: true,
-    description: '由调度器分配的角色做总结；真人主动争取则改由真人总结。',
+    description: '由系统分配的角色做总结；真人主动争取则改由真人总结。',
   },
 ];
 

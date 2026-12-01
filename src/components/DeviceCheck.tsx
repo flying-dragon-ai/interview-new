@@ -275,7 +275,7 @@ const DeviceCheck: React.FC<DeviceCheckProps> = ({ onReady, onBack, format = 'lg
       <span className="glass-chip text-xs px-2 py-0.5 text-muted">等待</span>
     );
 
-  // 步骤条行卡状态：当前检测项微放大 + 渐变描边；完成项沉降
+  // 检测行：当前项用左侧墨线强调，不改变行高
   const rowClass = (s: CheckStatus) =>
     `glass-card p-4 flex items-center justify-between gap-3 transition-all duration-300 ${
       s === 'checking' ? 'glass-selected' : s === 'passed' ? '' : ''
@@ -286,12 +286,12 @@ const DeviceCheck: React.FC<DeviceCheckProps> = ({ onReady, onBack, format = 'lg
   );
   return (
     <div className="device-page w-full max-w-2xl mx-auto glass-panel overflow-hidden">
-      {/* 头部（替换原实色块） */}
-      <div className="px-8 pt-10 pb-4 text-center">
-        <h1 className="text-3xl md:text-4xl font-black text-ink tracking-tight">
-          设备<span className="text-gradient-brand">检测</span>与准备
-        </h1>
-        <p className="text-muted text-sm mt-3">按提示逐项检测，随时可以跳过摄像头进入纯语音模式</p>
+      <div className="px-8 pt-8 pb-4 flex items-start justify-between gap-4">
+        <div>
+          <h1 className="text-3xl md:text-4xl text-ink tracking-tight">设备检测与准备</h1>
+          <p className="text-muted text-sm mt-2">按提示逐项检测，随时可以跳过摄像头进入纯语音模式</p>
+        </div>
+        <span className="status-stamp status-stamp--muted">待检测</span>
       </div>
 
       <div className="stagger px-8 pb-8 space-y-4">
@@ -330,9 +330,8 @@ const DeviceCheck: React.FC<DeviceCheckProps> = ({ onReady, onBack, format = 'lg
                 {cameraStatus === 'skipped' ? '已跳过摄像头（纯语音模式）' : '检测权限与画面预览'}
               </div>
               {cameraStatus === 'passed' && (
-                /* 预览玻璃框：detected 后渐变描边 + 外发光 */
-                <div className="mt-3 inline-block rounded-3xl p-[2px] bg-subtle">
-                  <video ref={videoRef} muted playsInline className="w-40 h-28 bg-black rounded-[calc(1.5rem-2px)] object-cover" />
+                <div className="mt-3 inline-block rounded-[2px] p-[2px] bg-subtle">
+                  <video ref={videoRef} muted playsInline className="w-40 h-28 bg-black rounded-[2px] object-cover" />
                 </div>
               )}
             </div>
@@ -394,9 +393,9 @@ const DeviceCheck: React.FC<DeviceCheckProps> = ({ onReady, onBack, format = 'lg
           </div>
         </div>
 
-        {/* 移动端专项提示：amber 玻璃横幅 */}
+        {/* 移动端专项提示 */}
         {isMobile && (
-          <div className="badge-warning rounded-2xl p-4 space-y-1">
+          <div className="badge-warning p-4 space-y-1">
             <div className="text-sm font-semibold text-warning">移动端提示</div>
             <ul className="text-xs text-warning list-disc pl-4 space-y-0.5">
               {orientationHint && <li>{orientationHint}</li>}
@@ -407,7 +406,7 @@ const DeviceCheck: React.FC<DeviceCheckProps> = ({ onReady, onBack, format = 'lg
           </div>
         )}
 
-        {/* 隐私同意（C4）：玻璃 toggle */}
+        {/* 隐私同意（C4） */}
         <div className="glass-card p-4">
           <div className="flex items-start gap-3">
             <button

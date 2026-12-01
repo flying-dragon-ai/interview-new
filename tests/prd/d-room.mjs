@@ -134,7 +134,7 @@ export const checks = [
       assert.equal(m.speakingRightOf({ userHasFloor: true }).label, '当前发言权在你手中');
       assert.equal(m.speakingRightOf({ speakingName: '林清' }).label, '林清 正在发言，可随时抢话');
       assert.equal(m.speakingRightOf({ thinking: true }).label, 'AI 正在思考');
-      assert.equal(m.speakingRightOf({}).label, '等待调度器分配');
+      assert.equal(m.speakingRightOf({}).label, '等待下一位发言');
     },
   },
   {

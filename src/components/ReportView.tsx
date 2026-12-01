@@ -13,7 +13,7 @@ import { REPORT_ACTIONS, VISUAL_NOT_ENABLED_TEXT } from '../engine/reportCopy';
 
 /**
  * 面后报告（PRD 7. 报告输出形式）
- * 综合得分环形图 + 分维度进度条 + 指标标签 + 证据引用（带时间戳，可点击定位）+ 改进建议编号列表
+ * 综合得分档案块 + 分维度进度条 + 指标标签 + 证据引用（带时间戳，可点击定位）+ 改进建议编号列表
  */
 
 export interface ReportViewProps {
@@ -36,36 +36,22 @@ export function formatTimestamp(ms: number): string {
   return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
 }
 
-const RING_RADIUS = 52;
-const RING_CIRCUMFERENCE = 2 * Math.PI * RING_RADIUS;
-
-const ScoreRing: React.FC<{ score: number; band: string }> = ({ score, band }) => {
-  const offset = RING_CIRCUMFERENCE * (1 - Math.max(0, Math.min(100, score)) / 100);
+const ScoreBlock: React.FC<{ score: number; band: string }> = ({ score, band }) => {
+  const clamped = Math.max(0, Math.min(100, score));
+  const tickCount = Math.round(clamped / 10);
   return (
-    <div className="relative w-40 h-40" data-testid="score-ring" data-score={score}>
-      <svg viewBox="0 0 120 120" className="w-full h-full -rotate-90">
-        <circle cx="60" cy="60" r={RING_RADIUS} fill="none" stroke="#e2dfd9" strokeWidth="10" />
-        <circle
-          cx="60"
-          cy="60"
-          r={RING_RADIUS}
-          fill="none"
-          stroke="url(#scoreGradient)"
-          strokeWidth="10"
-          strokeLinecap="round"
-          strokeDasharray={RING_CIRCUMFERENCE}
-          strokeDashoffset={offset}
-        />
-        <defs>
-          <linearGradient id="scoreGradient" x1="0%" y1="0%" x2="100%" y2="100%">
-            <stop offset="0%" stopColor="#0c0a08" />
-            <stop offset="100%" stopColor="#0c0a08" />
-          </linearGradient>
-        </defs>
-      </svg>
-      <div className="absolute inset-0 flex flex-col items-center justify-center">
-        <span className="text-4xl font-bold text-ink">{score}</span>
-        <span className="text-xs text-muted mt-1">{band}</span>
+    <div className="score-block" data-testid="score-ring" data-score={score} role="group" aria-label={`综合得分 ${score} 分，${band}`}>
+      <div className="score-number">{score}</div>
+      <div>
+        <div className="score-meta">
+          <b>{band}</b>
+          <span>综合得分 / 100</span>
+        </div>
+        <div className="score-scale" aria-hidden="true">
+          {Array.from({ length: 10 }, (_, i) => (
+            <i key={i} className={i < tickCount ? 'on' : undefined} />
+          ))}
+        </div>
       </div>
     </div>
   );
@@ -171,10 +157,12 @@ const ReportView: React.FC<ReportViewProps> = ({ report, error, onRetry, onResta
 
   return (
     <div className="report-page space-y-5">
-      <div className="report-hero glass-panel p-6 flex flex-col md:flex-row items-center gap-6">
-        <ScoreRing score={report.overall_score} band={report.band} />
+      <div className="report-hero flex flex-col md:flex-row items-start md:items-center gap-5">
         <div className="flex-1">
-          <h2 className="text-lg font-bold text-ink">面试评估报告</h2>
+          <div className="flex flex-wrap items-center gap-3">
+            <h2 className="text-lg font-bold text-ink">面试评估报告</h2>
+            <span className="status-stamp status-stamp--success">评估完成</span>
+          </div>
           {report.core_focus && <p className="text-sm text-muted mt-1">{report.core_focus}</p>}
           {report.band_advice && <p className="text-sm text-muted mt-2">{report.band_advice}</p>}
           <div className="flex flex-wrap gap-2 mt-4">
@@ -186,6 +174,7 @@ const ReportView: React.FC<ReportViewProps> = ({ report, error, onRetry, onResta
             </button>
           </div>
         </div>
+        <ScoreBlock score={report.overall_score} band={report.band} />
       </div>
 
       <div className="grid gap-3 md:grid-cols-2">

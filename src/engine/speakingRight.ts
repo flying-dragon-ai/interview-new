@@ -36,5 +36,5 @@ export function speakingRightOf(input: SpeakingRightInput): SpeakingRight {
   if (input.thinking) {
     return { kind: 'ai_thinking', label: 'AI 正在思考', canBargeIn: false };
   }
-  return { kind: 'waiting', label: '等待调度器分配', canBargeIn: false };
+  return { kind: 'waiting', label: '等待下一位发言', canBargeIn: false };
 }

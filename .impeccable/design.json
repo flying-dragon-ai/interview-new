@@ -1,0 +1,87 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-01T14:10:00.000Z",
+  "title": "Design System: LGD Simulator",
+  "extensions": {
+    "colorMeta": {
+      "manila": { "role": "neutral", "displayName": "Manila Ground", "canonical": "#e7dfd0" },
+      "sheet": { "role": "neutral", "displayName": "Working Sheet", "canonical": "#fbf8f1" },
+      "ink": { "role": "primary", "displayName": "Ink", "canonical": "#211d16" },
+      "pencil": { "role": "neutral", "displayName": "Pencil", "canonical": "#6d6150" },
+      "oxblood-stamp": { "role": "primary", "displayName": "Oxblood Stamp", "canonical": "#a33b2b" },
+      "moss": { "role": "secondary", "displayName": "Moss", "canonical": "#2f6a4e" },
+      "ochre": { "role": "secondary", "displayName": "Ochre", "canonical": "#8a5a12" },
+      "ledger-blue": { "role": "secondary", "displayName": "Ledger Blue", "canonical": "#2c5573" }
+    },
+    "shadows": [
+      { "name": "lifted-dialog", "value": "0 18px 50px #211d1633", "purpose": "Protected overlays only." },
+      { "name": "reading-card", "value": "0 14px 36px #211d1622", "purpose": "The room reading sheet when it lifts over the transcript." }
+    ],
+    "motion": [
+      { "name": "state-ease", "value": "160ms ease", "purpose": "Hover and state transitions." }
+    ],
+    "breakpoints": [
+      { "name": "tablet", "value": "1023px" },
+      { "name": "mobile", "value": "767px" },
+      { "name": "compact", "value": "420px" }
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "Ink-filled action with sheet text; one per task footer.",
+      "html": "<button class=\"ds-btn-primary\">保存配置</button>",
+      "css": ".ds-btn-primary{background:#211d16;color:#fbf8f1;border:1px solid #211d16;border-radius:3px;min-height:40px;padding:10px 18px;font:600 14px/1.4 'PingFang SC','Microsoft YaHei',system-ui,sans-serif}.ds-btn-primary:hover{background:#3b3328}"
+    },
+    {
+      "name": "Status Stamp",
+      "kind": "custom",
+      "description": "Double-rule stamp for verified, pending, admin, or completed states.",
+      "html": "<span class=\"ds-stamp\">已配置</span>",
+      "css": ".ds-stamp{display:inline-flex;border:1.5px double #2f6a4e;color:#2f6a4e;border-radius:2px;padding:3px 8px;font:700 10px/1.4 'PingFang SC','Microsoft YaHei',system-ui,sans-serif;letter-spacing:.12em;transform:rotate(-1deg)}"
+    },
+    {
+      "name": "Working Sheet",
+      "kind": "card",
+      "refersTo": "panel",
+      "description": "Paper sheet surface separated by one-pixel rules; no shadow at rest.",
+      "html": "<section class=\"ds-sheet\">…</section>",
+      "css": ".ds-sheet{background:#fbf8f1;border:1px solid #cdc1ae;border-radius:3px;padding:20px 24px;color:#211d16}"
+    },
+    {
+      "name": "Receipt Row",
+      "kind": "custom",
+      "description": "Dotted metadata row proving a configured value or status.",
+      "html": "<div class=\"ds-receipt\"><span>终点</span><b>step_plan/v1</b></div>",
+      "css": ".ds-receipt{display:flex;justify-content:space-between;gap:12px;padding:7px 0;border-bottom:1px dotted #cdc1ae;font:12px/1.6 'PingFang SC','Microsoft YaHei',system-ui,sans-serif;color:#6d6150}.ds-receipt b{color:#211d16;font-weight:600}"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Interview Dossier",
+    "overview": "A working case file on the desk before a real interview: manila paper, a clean sheet for the task, ink rules, and a small number of oxblood stamps that say what is verified, pending, or closed. The interface must remain a working product, not a folder prop.",
+    "keyCharacteristics": [
+      "Manila ground, warm sheet surfaces, ink text, oxblood status stamps.",
+      "Chinese serif for document titles and score numerals; system CJK sans for controls and body.",
+      "One-pixel rules and dotted receipts instead of glass, blur, gradient text, or floating cards.",
+      "Dense but calm: every state is named, every score points back to evidence."
+    ],
+    "rules": [
+      { "name": "The Stamp Rule", "body": "Status is a stamp, not a pill; it names a real state and never decorates a heading.", "section": "colors" },
+      { "name": "The Two-Voice Rule", "body": "Serif for document titles and score numerals only; sans for everything the user operates.", "section": "typography" },
+      { "name": "The Flat-By-Default Rule", "body": "Cards do not cast shadows; depth exists only for temporary overlays.", "section": "elevation" }
+    ],
+    "dos": [
+      "Do use rules, dotted receipt lines, and paper tints to group information.",
+      "Do keep one ink-filled primary action per task footer.",
+      "Do show masked secrets as masked placeholders, never real values."
+    ],
+    "donts": [
+      "Don't use glass, backdrop blur, gradient text, or colored halos.",
+      "Don't use hard offset shadows or one-sided accent bars.",
+      "Don't turn every row into a rounded card or nest cards.",
+      "Don't use serif in buttons, labels, table headers, or transcript body."
+    ]
+  }
+}

@@ -322,15 +322,15 @@ const SettingsModal: React.FC<SettingsModalProps> = (props) => {
       <div
         className={
           isPage
-            ? 'glass-panel p-5 md:p-6 w-full max-h-[calc(100vh-12rem)] flex flex-col'
-            : 'glass-modal p-5 md:p-6 max-w-3xl w-full mx-4 max-h-[92vh] flex flex-col'
+            ? 'glass-panel p-5 md:p-6 w-full max-h-[calc(100vh-12rem)] flex flex-col settings-modal'
+            : 'glass-modal p-5 md:p-6 max-w-3xl w-full mx-4 max-h-[92vh] flex flex-col settings-modal'
         }
         onClick={isPage ? undefined : (event) => event.stopPropagation()}
         role={isPage ? 'region' : 'dialog'}
         aria-modal={isPage ? undefined : true}
         aria-label="服务端配置"
       >
-        <div className="flex items-start justify-between mb-3 shrink-0">
+        <div className="config-header flex items-start justify-between mb-3 shrink-0">
           <div>
             <h2 className="text-lg font-semibold text-ink">
               {scope === 'admin' ? '服务端配置（管理员）' : '服务端配置'}
@@ -397,7 +397,7 @@ const SettingsModal: React.FC<SettingsModalProps> = (props) => {
 
         {snapshot && (
           <div className="flex-1 min-h-0 flex flex-col md:flex-row gap-4">
-            <div className="flex md:flex-col gap-1.5 overflow-x-auto md:overflow-visible shrink-0 md:w-36 scrollbar-hide">
+            <div className="config-nav flex md:flex-col gap-1.5 overflow-x-auto md:overflow-visible shrink-0 md:w-36 scrollbar-hide">
               {snapshot.groups.map((group) => {
                 const active = group.id === activeGroup?.id;
                 const missing = group.fields.filter(
@@ -408,7 +408,8 @@ const SettingsModal: React.FC<SettingsModalProps> = (props) => {
                     key={group.id}
                     type="button"
                     onClick={() => setActiveGroupId(group.id)}
-                    className={`text-left text-xs px-3 py-2 rounded-xl whitespace-nowrap transition-colors ${
+                    aria-current={active ? 'page' : undefined}
+                    className={`text-left text-xs px-3 py-2 whitespace-nowrap transition-colors ${
                       active ? 'glass-selected text-ink' : 'text-muted hover:text-ink'
                     }`}
                   >
@@ -419,7 +420,7 @@ const SettingsModal: React.FC<SettingsModalProps> = (props) => {
               })}
             </div>
 
-            <div className="flex-1 min-h-0 overflow-y-auto glass-scroll pr-1 pb-2 space-y-3">
+            <div className="config-body flex-1 min-h-0 overflow-y-auto glass-scroll pr-1 pb-2 space-y-3">
               {activeGroup && (
                 <>
                   <p className="text-xs text-muted leading-relaxed">{activeGroup.description}</p>
@@ -561,7 +562,7 @@ const SettingsModal: React.FC<SettingsModalProps> = (props) => {
           </div>
         )}
 
-        <div className="flex items-center justify-between gap-3 mt-4 pt-3 border-t border-line shrink-0">
+        <div className="config-footer flex items-center justify-between gap-3 mt-4 pt-3 border-t border-line shrink-0">
           <span className="text-xs text-muted">
             {dirtyKeys.length > 0 ? `${dirtyKeys.length} 项待保存` : '密钥只存服务端，前端不持有'}
           </span>

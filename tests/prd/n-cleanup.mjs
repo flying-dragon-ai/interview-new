@@ -59,8 +59,8 @@ export const checks = [
     id: 'X6', area, title: '弹窗不透明：背后页面文字不得透上来（UI 重叠回归）',
     async run() {
       const css = read('src/index.css');
-      assert.ok(/\.glass-modal\{[^}]*background:var\(--color-surface\)/.test(css), '弹窗缺少不透明底色（会透字）');
-      assert.ok(/\.glass-modal-backdrop\{[^}]*background:#0c0a0866/.test(css), '弹窗缺少统一深色遮罩');
+      assert.ok(/\.glass-modal[^{]*\{[^}]*background:\s*var\(--color-surface\)/.test(css), '弹窗缺少不透明底色（会透字）');
+      assert.ok(/\.glass-modal-backdrop\s*\{[^}]*background:\s*#211d1677/.test(css), '弹窗缺少统一深色遮罩');
       // 房间题目弹窗与报告证据弹窗必须复用同一套弹窗样式
       for (const f of ['src/components/RoomStage.tsx', 'src/components/ReportView.tsx']) {
         const src = read(f);
@@ -73,7 +73,7 @@ export const checks = [
     id: 'X7', area, title: '吸顶导航不透明，内容不得从导航下透出',
     async run() {
       const css = read('src/index.css');
-      assert.ok(/\.glass-nav\{[^}]*background:var\(--color-canvas\)/.test(css), '导航缺少不透明底色（内容会透上来）');
+      assert.ok(/\.glass-nav\s*\{[^}]*background:\s*var\(--color-canvas\)/.test(css), '导航缺少不透明底色（内容会透上来）');
       const app = read('src/App.tsx');
       assert.ok(/window\.scrollTo/.test(app), '切换环节未回到顶部');
     },

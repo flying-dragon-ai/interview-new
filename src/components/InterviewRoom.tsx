@@ -8,7 +8,7 @@ import { formatCountdown } from '../engine/phaseEngine';
 /**
  * 面试房间（PRD 4. 面试房间通用能力）
  *
- * 顶部状态栏：阶段名 + 阶段进度条 + 环形倒计时 + 题目查看 + 结束
+ * 顶部状态栏：阶段名 + 阶段进度条 + 倒计时 + 题目查看 + 结束
  * 实时字幕区：用户右侧「我」/ AI 左侧头像·姓名·情绪·时间，流式输出，思考中
  * 发言轨迹条：最近 50 次发言迷你轨迹 + 发言总数
  * 发言权提示 / 底部工具条（静音·摄像头·语音输入·打断·文字输入）/ 侧边栏
@@ -76,13 +76,13 @@ const CountdownRing: React.FC<{ remainingMs: number; progress: number; label: st
   return (
     <div className="relative w-12 h-12 md:w-16 md:h-16 shrink-0" data-testid="countdown-ring" data-remaining={remainingMs}>
       <svg viewBox="0 0 64 64" className="w-full h-full -rotate-90">
-        <circle cx="32" cy="32" r={r} fill="none" stroke="#e2dfd9" strokeWidth="5" />
+        <circle cx="32" cy="32" r={r} fill="none" stroke="var(--color-line)" strokeWidth="5" />
         <circle
           cx="32"
           cy="32"
           r={r}
           fill="none"
-          stroke="#0c0a08"
+          stroke="var(--color-ink)"
           strokeWidth="5"
           strokeLinecap="round"
           strokeDasharray={c}
@@ -103,15 +103,13 @@ const Bubble: React.FC<{ msg: Message; streaming: boolean }> = React.memo(({ msg
   const isUser = msg.senderId === 'user';
   const isSystem = msg.type === 'system';
   if (isSystem) {
-    // 引导语字幕：居中展示，但保留播报人姓名与时间，便于回溯是谁在串场
+    // 引导语字幕：像档案边注一样贴左，保留播报人与时间，便于回溯串场
     return (
-      <div className="flex justify-center" data-side="center">
-        <div className="glass-chip text-xs text-muted px-3 py-1.5 max-w-[92%] md:max-w-[86%] text-center">
-          <span className="text-muted mr-1.5 whitespace-nowrap" data-time={msg.startMs ?? msg.timestamp}>
-            {msg.senderName}
-          </span>
-          {msg.content}
-        </div>
+      <div className="room-system-note" data-side="center">
+        <span className="room-system-label" data-time={msg.startMs ?? msg.timestamp}>
+          {msg.senderName}
+        </span>
+        <span>{msg.content}</span>
       </div>
     );
   }
@@ -264,7 +262,7 @@ const InterviewRoom: React.FC<InterviewRoomProps> = (props) => {
       )}
 
       {degraded && (
-        <div className="badge-warning rounded-xl px-3 py-1.5 text-xs text-warning" data-testid="degraded-banner">
+        <div className="badge-warning px-3 py-1.5 text-xs text-warning" data-testid="degraded-banner">
           部分能力降级中：{degraded}
         </div>
       )}
