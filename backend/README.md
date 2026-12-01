@@ -91,7 +91,7 @@ DATABASE_URL=postgres://interview:interview@127.0.0.1:5432/interview_local?sslmo
 
 真起二进制、真连 PG、真打 HTTP：healthz（含数据库探活与脱敏）、嵌入产物、SPA 兜底、
 会话 CRUD、转写/事件/视觉、报告、状态迁移、级联删除、优雅停机与组提交排空。
-输出是可复现的文本记录（`backend/screenshots/smoke-pg.txt`），不是截图。
+输出是可复现的文本记录（直接打印到 stdout），不是截图。
 
 ## 可观测性
 

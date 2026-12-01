@@ -6,7 +6,7 @@
 #     bash backend/scripts/smoke.sh
 #
 # 输出是一份可复现的文本记录（不是截图）：每一步的请求与断言结果都打出来，
-# 失败即非零退出。产物见 backend/screenshots/smoke-pg.txt。
+# 失败即非零退出，直接观察 stdout 即可。
 set -uo pipefail
 
 HERE="$(cd "$(dirname "$0")/.." && pwd)"
