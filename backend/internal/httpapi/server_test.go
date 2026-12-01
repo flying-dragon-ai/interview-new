@@ -188,6 +188,21 @@ func itoa64(n int64) string {
 	return string(b)
 }
 
+// 生产部署用 8443 的 HTTP/1.1-only 入口兜底 Firefox WebSocket；
+// 凭证响应必须把该端口交给前端，否则前端仍然只走同源 H2/H3。
+func TestRealtimeTokenIncludesWSPort(t *testing.T) {
+	t.Setenv("STEPFUN_API_KEY", "sk-test-realtime")
+	t.Setenv("REALTIME_WS_PORT", "8443")
+	_, ts := newTestServer(t)
+	code, m := doJSON(t, ts, "POST", "/api/realtime-token", nil)
+	if code != 200 {
+		t.Fatalf("realtime-token: %d %v", code, m)
+	}
+	if got, ok := m["ws_port"].(float64); !ok || got != 8443 {
+		t.Fatalf("ws_port = %#v, want 8443", m["ws_port"])
+	}
+}
+
 // 配置门控与降级契约。
 func TestDegradationContracts(t *testing.T) {
 	_, ts := newTestServer(t)

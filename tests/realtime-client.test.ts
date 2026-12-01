@@ -60,6 +60,7 @@ interface Harness {
   events: RealtimeEvents & { log: string[] };
   sockets: MockWs[];
   frames: string[];
+  urls: string[];
   client: RealtimeClient;
 }
 
@@ -77,12 +78,14 @@ async function makeClient(overrides: Record<string, unknown> = {}): Promise<Harn
   };
   const sockets: MockWs[] = [];
   const frames: string[] = [];
+  const urls: string[] = [];
   const fetchFn = (async () =>
     new Response(JSON.stringify({ token: 't.token.sig', model: 'stepaudio-3-realtime-preview' }), { status: 200 })) as typeof fetch;
   const client = await RealtimeClient.create({
     events,
     fetchFn,
-    wsFactory: () => {
+    wsFactory: (url) => {
+      urls.push(url);
       const ws = new MockWs();
       sockets.push(ws);
       return ws;
@@ -97,7 +100,7 @@ async function makeClient(overrides: Record<string, unknown> = {}): Promise<Harn
     reconnectDelaysMs: [10, 20, 30],
     ...overrides,
   });
-  return { events, sockets, frames, client };
+  return { events, sockets, frames, urls, client };
 }
 
 function emitFrame(h: Harness, b64: string): void {
@@ -315,7 +318,7 @@ test('stop→start：旧 socket 迟到的 close/message 不得影响新连接', 
 });
 
 test('代理先 101 后上游 429：onopen 不得清零退避，有限次后必须降级', async () => {
-  const h = await makeClient({ initialRetryMs: 1, reconnectDelaysMs: [10] });
+  const h = await makeClient({ initialRetryDelaysMs: [1], reconnectDelaysMs: [10] });
   h.client.start();
   // 代理先给浏览器 101（open），但上游握手失败 → 没有 session.created
   h.sockets[0].open(false);
@@ -330,23 +333,78 @@ test('代理先 101 后上游 429：onopen 不得清零退避，有限次后必�
   h.client.dispose();
 });
 
-test('初始建连即失败（生产无 WS 端点）：快速重试一次后直接降级，不拖常规退避', async () => {
-  const h = await makeClient({ initialRetryMs: 1 });
+test('初始建连即失败：按 initialRetryDelaysMs 有界重试，耗尽后降级', async () => {
+  const h = await makeClient({ initialRetryDelaysMs: [1, 1] });
   h.client.start();
-  // 从未 open 就断（ws 连接被拒）
+  assert.equal(h.sockets.length, 1);
+  // 从未 open 就断（ws 连接被拒）→ 继续重试
   h.sockets[0].drop();
   await sleep(5);
-  assert.equal(h.sockets.length, 2, '应有一次快速重试');
-  // 重试仍未 open 即断 → 直接 error + close（不走 delays.length 次退避）
+  assert.equal(h.sockets.length, 2, '第一次重试');
   h.sockets[1].drop();
   await sleep(5);
-  assert.equal(h.sockets.length, 2, '不应再进入常规退避重连');
+  assert.equal(h.sockets.length, 3, '第二次重试');
+  // 最后一次仍失败 → error + close，不再无限重试
+  h.sockets[2].drop();
+  await sleep(5);
+  assert.equal(h.sockets.length, 3, '重试耗尽后不应再建连');
   assert.equal(h.client.state, 'error');
   assert.ok(h.events.log.includes('error:REALTIME_RECONNECT_FAILED'));
   assert.ok(h.events.log.includes('close'));
   h.client.dispose();
 });
 
+
+test('create：同源优先，凭证带 ws_port 时作为握手失败后的备用地址', async () => {
+  const hadWindow = 'window' in globalThis;
+  const winDescriptor = hadWindow ? Object.getOwnPropertyDescriptor(globalThis, 'window') : null;
+  Object.defineProperty(globalThis, 'window', {
+    value: { location: { href: 'https://interview.example/app', protocol: 'https:', host: 'interview.example' } },
+    configurable: true,
+  });
+  try {
+    const h = await makeClient({
+      initialRetryDelaysMs: [1, 1],
+      fetchFn: async () =>
+        new Response(JSON.stringify({ token: 't.token.sig', model: 'stepaudio-3-realtime-preview', ws_port: 8443 }), {
+          status: 200,
+        }),
+    });
+    h.client.start();
+    assert.equal(h.urls[0], 'wss://interview.example/api/realtime?token=t.token.sig');
+    h.sockets[0].drop();
+    await sleep(5);
+    assert.equal(h.urls[1], 'wss://interview.example:8443/api/realtime?token=t.token.sig');
+    // 备用入口也失败 → 回到主地址，主/备交替耗尽重试
+    h.sockets[1].drop();
+    await sleep(5);
+    assert.equal(h.urls[2], 'wss://interview.example/api/realtime?token=t.token.sig');
+    h.client.dispose();
+  } finally {
+    if (winDescriptor) Object.defineProperty(globalThis, 'window', winDescriptor);
+    else Reflect.deleteProperty(globalThis, 'window');
+  }
+});
+
+test('初始建连失败：有备用 WS 地址时先换端口重试，成功后不再降级', async () => {
+  const fallback = 'wss://backup.example/api/realtime?token=t.token.sig';
+  const h = await makeClient({ initialRetryDelaysMs: [1], wsFallbackUrl: fallback });
+  h.client.start();
+  assert.equal(h.urls[0], '/api/realtime?token=t.token.sig');
+
+  // 同源 WS 握手被重置（Firefox 报 1006）→ 下一次必须换备用地址。
+  h.sockets[0].drop();
+  await sleep(5);
+  assert.equal(h.sockets.length, 2);
+  assert.equal(h.urls[1], fallback);
+
+  h.sockets[1].open();
+  await sleep(5);
+  assert.equal(h.client.state, 'open');
+  assert.ok(!h.events.log.includes('error:REALTIME_RECONNECT_FAILED'));
+  assert.ok(!h.events.log.includes('close'));
+  h.client.dispose();
+});
 
 test('上游 error 事件：response.cancel 噪音吞掉；server_error 上抛 onError', async () => {
   const h = await makeClient();

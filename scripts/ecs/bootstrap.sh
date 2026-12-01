@@ -98,17 +98,18 @@ EOF
 fi
 
 # ---------- 防火墙 ----------
-log "放通 22 / 80 / 443"
+log "放通 22 / 80 / 443 / 8443"
 if command -v ufw >/dev/null 2>&1 && ufw status | grep -q "Status: active"; then
-  ufw allow 22/tcp >/dev/null; ufw allow 80/tcp >/dev/null; ufw allow 443/tcp >/dev/null; ufw allow 443/udp >/dev/null
+  ufw allow 22/tcp >/dev/null; ufw allow 80/tcp >/dev/null; ufw allow 443/tcp >/dev/null; ufw allow 443/udp >/dev/null; ufw allow 8443/tcp >/dev/null
 elif command -v firewall-cmd >/dev/null 2>&1 && systemctl is-active --quiet firewalld; then
   firewall-cmd --permanent --add-service=ssh >/dev/null
   firewall-cmd --permanent --add-service=http >/dev/null
   firewall-cmd --permanent --add-service=https >/dev/null
-  firewall-cmd --add-port=443/udp >/dev/null
+  firewall-cmd --permanent --add-port=443/udp >/dev/null
+  firewall-cmd --permanent --add-port=8443/tcp >/dev/null
   firewall-cmd --reload >/dev/null
 else
-  echo "未检测到启用的本机防火墙；云厂商安全组必须单独放通 22/80/443"
+  echo "未检测到启用的本机防火墙；云厂商安全组必须单独放通 22/80/443/8443"
 fi
 
 # ---------- 部署用户 ----------
@@ -178,5 +179,6 @@ cat <<EOF
      sed -i 's|^DOMAIN=.*|DOMAIN=interview.example.com|' $APP_DIR/deploy.env
      docker compose --env-file deploy.env up -d caddy
 
-5) 云厂商安全组另行放通 80/443（本机防火墙已放通不代表安全组放通）
+5) 云厂商安全组另行放通 80/443/8443（本机防火墙已放通不代表安全组放通；
+   8443 是 Firefox WebSocket 的 HTTP/1.1-only 备用入口）
 EOF

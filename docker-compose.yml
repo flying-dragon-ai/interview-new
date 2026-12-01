@@ -24,6 +24,9 @@ services:
       READ_POOL_SIZE: ${READ_POOL_SIZE:-6}
       # 设置页覆盖层落盘位置（容器内 /data 是持久卷）。
       RUNTIME_CONFIG_FILE: /data/.runtime-config.json
+      # 同源 WS 升级在部分 Firefox / 网络组合下会被重置（1006）；8443 是
+      # Caddy 的 HTTP/1.1-only WS 备用端口。不需要时置空。
+      REALTIME_WS_PORT: ${REALTIME_WS_PORT-8443}
     volumes:
       - app_data:/data
     # 连宿主机上已发布的端口（如同机 PostgreSQL 的 5432）：

@@ -69,6 +69,8 @@ export interface RealtimeClientOptions {
   voice?: string;
   /** 覆盖 WS 地址（默认同源 /api/realtime?token=...） */
   wsUrl?: string;
+  /** 主地址握手失败后的备用 WS 地址（默认取凭证里的 ws_port，见 create） */
+  wsFallbackUrl?: string;
   /** 覆盖凭证端点（默认 /api/realtime-token） */
   tokenUrl?: string;
   fetchFn?: typeof fetch;
@@ -86,8 +88,12 @@ export interface RealtimeClientOptions {
   cooldownMs?: number;
   /** 重连退避序列，默认 [500,1000,2000]（0.5s→1s→2s，最多 3 次，上限对齐 4s 语义） */
   reconnectDelaysMs?: number[];
-  /** 初始建连失败后的快速重试延迟，默认 400ms（生产无 WS 端点时 ≤1s 降级，不拖常规退避） */
-  initialRetryMs?: number;
+  /**
+   * 初始建连（还没收到上游 session.created）失败后的重试间隔。
+   * 首次失败即切到备用地址，之后主/备交替；耗尽才降级，避免服务重启/网络抖动把整场语音打掉。
+   * 默认 [400,1000,2000]（最多 4 次握手，约 3.4s）。
+   */
+  initialRetryDelaysMs?: number[];
   now?: () => number;
   /**
    * 全双工回声抑制（应用层 AEC 兜底）。缺省按默认阈值新建一个；
@@ -155,6 +161,10 @@ interface ResolvedOptions extends RealtimeClientOptions {
   reconnectDelaysMs: number[];
   now: () => number;
   url: string;
+  /** 主地址握手失败后试用的备用地址（例如 8443 的 HTTP/1.1-only 入口） */
+  fallbackUrl: string | null;
+  /** 初始建连失败的重试间隔；耗尽即降级 */
+  initialRetryDelaysMs: number[];
   model: string;
 }
 
@@ -174,14 +184,28 @@ export class RealtimeClient {
     const cfg = (await res.json()) as {
       token: string;
       model: string;
+      /** 部署提供的 HTTP/1.1-only WS 端口（生产 Caddy 的 8443） */
+      ws_port?: number | string;
     };
-    const url = opts.wsUrl ?? defaultWsUrl(cfg.token);
-    return new RealtimeClient({ ...opts, url, model: cfg.model });
+    const sameOrigin = opts.wsUrl ?? defaultWsUrl(cfg.token);
+    const rawPort = typeof cfg.ws_port === 'number' ? cfg.ws_port : Number(cfg.ws_port);
+    const wsPort = Number.isInteger(rawPort) && rawPort > 0 && rawPort <= 65535 ? rawPort : null;
+    // 备用入口只在同源握手失败后使用；某些网络/浏览器组合会在 upgrade 阶段
+    // 被重置（Firefox 报 1006），换 Caddy 的 h1-only 端口能绕开。
+    const alternate =
+      !opts.wsUrl && wsPort && typeof window !== 'undefined' && window.location.protocol === 'https:'
+        ? defaultWsUrl(cfg.token, wsPort)
+        : null;
+    const fallbackUrl =
+      opts.wsFallbackUrl ?? (alternate && alternate !== sameOrigin ? alternate : null);
+    return new RealtimeClient({ ...opts, url: sameOrigin, fallbackUrl, model: cfg.model });
   }
 
   private readonly opts: ResolvedOptions;
   private readonly events: RealtimeEvents;
   private ws: WsLike | null = null;
+  /** 当前实际使用的 WS 地址；备用地址成功后，后续重连沿用该地址。 */
+  private currentUrl: string;
   private mic: MicHandle | null = null;
   /** 全双工回声抑制：AI 出声期间把残余回声挡在上行之外 */
   private readonly echo: EchoSuppressor;
@@ -194,6 +218,8 @@ export class RealtimeClient {
   /** 麦克风管线正在建立：open 与 session.created/updated 可能连续触发，避免重复 getUserMedia */
   private micStarting = false;
   private reconnectAttempt = 0;
+  /** 初始建连阶段已用掉的重试次数（收到上游 session.created 后清零） */
+  private initialAttempt = 0;
   /** 至少成功建连一次（收到上游 session.created/updated 才算；代理先 101 后 429 不算） */
   private everOpened = false;
   /** 已请求取消当前 AI 回复：response.created 补发 cancel，迟到的 audio.delta 丢弃 */
@@ -208,9 +234,12 @@ export class RealtimeClient {
   /** 晚绑定：多音色路由在耳会话建好后挂上，用于开口瞬间停掉其他嘴 */
   private localBargeHandler: (() => void) | null = null;
 
-  private constructor(opts: RealtimeClientOptions & { url: string; model: string }) {
+  private constructor(
+    opts: RealtimeClientOptions & { url: string; fallbackUrl?: string | null; model: string }
+  ) {
     this.events = opts.events;
     this.channel = opts.channel ?? 'duplex';
+    this.currentUrl = opts.url;
     this.playback = (opts.playbackFactory ?? (() => new RealtimePlayback()))();
     this.echo = opts.echoSuppressor ?? new EchoSuppressor(opts.echoOptions);
     // 播放队列排空 = 播报自然结束 → onPlaybackChange(false)（否则高亮/打断窗口永远不收敛）
@@ -220,7 +249,8 @@ export class RealtimeClient {
       confirmWindowMs: opts.confirmWindowMs ?? 400,
       cooldownMs: opts.cooldownMs ?? 800,
       reconnectDelaysMs: opts.reconnectDelaysMs ?? [500, 1000, 2000],
-      initialRetryMs: opts.initialRetryMs ?? 400,
+      initialRetryDelaysMs: opts.initialRetryDelaysMs ?? [400, 1000, 2000],
+      fallbackUrl: opts.fallbackUrl ?? null,
       now: opts.now ?? Date.now,
     };
   }
@@ -237,6 +267,7 @@ export class RealtimeClient {
     // 否则首次握手失败会误走常规退避而不是快速降级。
     this.everOpened = false;
     this.reconnectAttempt = 0;
+    this.initialAttempt = 0;
     this.connect();
   }
 
@@ -342,9 +373,10 @@ export class RealtimeClient {
 
   // ==================== 内部 ====================
 
-  private connect(): void {
+  private connect(url: string = this.currentUrl): void {
+    this.currentUrl = url;
     this._state = 'connecting';
-    const ws = (this.opts.wsFactory ?? ((url: string) => new WebSocket(url) as unknown as WsLike))(this.opts.url);
+    const ws = (this.opts.wsFactory ?? ((target: string) => new WebSocket(target) as unknown as WsLike))(url);
     this.ws = ws;
 
     ws.onopen = () => {
@@ -400,14 +432,22 @@ export class RealtimeClient {
       // 断线后进入退避窗口：状态必须立刻改成 connecting。
       // 留在 'open' 会让上层以为还能说话 → speak() 直接发帧到死连接 → 这一句台词一个字都不响。
       this._state = 'connecting';
-      // 从未成功建连（生产无 WS 端点/断网）：快速重试一次后直接降级，不走 3.5s 常规退避
+      // 从未成功建连（服务重启/网络抖动/端点不可用）：有界重试，首次失败即换备用地址，
+      // 之后在主/备之间交替——被墙的那个端口不该吃掉全部重试；耗尽后才降级。
       if (!this.everOpened) {
-        if (this.reconnectAttempt === 0) {
-          this.reconnectAttempt = this.opts.reconnectDelaysMs.length; // 不再进入常规退避
+        const delays = this.opts.initialRetryDelaysMs;
+        if (this.initialAttempt < delays.length) {
+          const delay = delays[this.initialAttempt++];
+          const nextUrl =
+            this.opts.fallbackUrl && this.opts.fallbackUrl !== this.opts.url
+              ? this.currentUrl === this.opts.fallbackUrl
+                ? this.opts.url
+                : this.opts.fallbackUrl
+              : this.currentUrl;
           this.reconnectTimer = setTimeout(() => {
             this.reconnectTimer = null;
-            if (this.ws === ws && !this.disposed && !this.intentionalClose) this.connect();
-          }, this.opts.initialRetryMs);
+            if (this.ws === ws && !this.disposed && !this.intentionalClose) this.connect(nextUrl);
+          }, delay);
           return;
         }
         this._state = 'error';
@@ -511,6 +551,7 @@ export class RealtimeClient {
         // 否则每轮 500ms 重连永不耗尽，耳会话永远不会走降级。
         this.everOpened = true;
         this.reconnectAttempt = 0;
+        this.initialAttempt = 0;
         if (this.channel !== 'mouth') void this.startMic();
         break;
       case 'error': {
@@ -634,10 +675,13 @@ export class RealtimeClient {
   }
 }
 
-function defaultWsUrl(token: string): string {
+function defaultWsUrl(token: string, port?: number): string {
   if (typeof window === 'undefined') return `/api/realtime?token=${encodeURIComponent(token)}`; // 测试/SSR（wsFactory 会覆盖）
-  const proto = window.location.protocol === 'https:' ? 'wss' : 'ws';
-  return `${proto}://${window.location.host}/api/realtime?token=${encodeURIComponent(token)}`;
+  const url = new URL('/api/realtime', window.location.href);
+  url.protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+  if (port) url.port = String(port);
+  url.searchParams.set('token', token);
+  return url.toString();
 }
 
 /**

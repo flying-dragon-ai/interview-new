@@ -384,8 +384,8 @@ stateDiagram-v2
   [*] --> idle
   idle --> connecting: start()
   connecting --> open: ws.onopen + session.update
-  connecting --> connecting: 首次建连失败 → initialRetryMs(400) 重试一次
-  connecting --> error: 重试后仍不可达 → REALTIME_RECONNECT_FAILED
+  connecting --> connecting: 首连失败 → initialRetryDelaysMs(400/1000/2000)，首败即切备用端口
+  connecting --> error: 重试耗尽仍不可达 → REALTIME_RECONNECT_FAILED
   open --> connecting: onclose（非主动）→ 退避 500 / 1000 / 2000
   open --> closed: stop() / dispose()
   connecting --> closed: stop() / dispose()
@@ -422,7 +422,7 @@ flowchart LR
 | VAD 确认窗 | 400 ms | `confirmWindowMs` |
 | 打断冷却 | 800 ms | `cooldownMs` |
 | 重连退避 | 500 / 1000 / 2000 ms | `reconnectDelaysMs` |
-| 首连快速重试 | 400 ms（仅一次） | `initialRetryMs` |
+| 首连重试 | 400 / 1000 / 2000 ms（首败切备用端口） | `initialRetryDelaysMs` |
 | 凭证有效期 | 15 min（HMAC 签名） | `api/_lib/stepfun.ts` |
 | StepFun 并发上限 | 5 路（1 耳 + 4 嘴） | `server/realtime-proxy.ts` 注释 |
 | TTS 单句上限 | 1000 字 | `api/tts.ts` |

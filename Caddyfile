@@ -15,6 +15,14 @@
 	# 客户端按 IP 直连时不发 SNI（RFC 6066 禁止字面量 IP 作 SNI），
 	# caddy 匹配不到站点 → TLS 握手失败。default_sni 让这种情况落到 8443 的证书上。
 	default_sni groupinterview.online
+
+	# 同源 443 的 WebSocket 升级在部分 Firefox / 网络组合下会被重置（1006）。
+	# 8443 只提供 HTTP/1.1，作为 /api/realtime 的备用入口；443 继续 H2/H3。
+	# Caddy 不需要开 h2 extended CONNECT：Firefox 在未通告 SETTINGS_ENABLE_CONNECT_PROTOCOL
+	# 时会自动退回 HTTP/1.1；反过来开启反而会让它把 Upgrade 发进 h2 流而失败。
+	servers :8443 {
+		protocols h1
+	}
 }
 
 # ---- 反代规则（两个站点共用，抽成 snippet 防漂移）----

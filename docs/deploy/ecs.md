@@ -78,7 +78,7 @@ sudo SWAP_SIZE=2G bash scripts/ecs/bootstrap.sh
 ```
 
 脚本会：装 Docker + compose 插件（大陆机器自动切阿里云源）、配镜像加速、
-建 2G swap、放通 22/80/443（本机防火墙；**云厂商安全组要单独放通**）、
+建 2G swap、放通 22/80/443/8443（本机防火墙；**云厂商安全组要单独放通**）、
 创建 `deploy` 用户并加入 docker 组、准备 `/opt/interview` 与 `app.env` 模板。
 
 ### 3.2 填密钥
@@ -203,7 +203,7 @@ cd /opt/interview
 | 域名未备案 | 80/443 直接不通，非报错而是超时 | 换香港/新加坡节点，或先走备案流程（7-20 工作日） |
 
 另外两条容易忽略的：
-- **安全组**：本机 ufw/firewalld 放通 ≠ 云厂商安全组放通。阿里云要在控制台入方向加 22/80/443。
+- **安全组**：本机 ufw/firewalld 放通 ≠ 云厂商安全组放通。阿里云要在控制台入方向加 22/80/443/8443（8443 是 Firefox WebSocket 的 HTTP/1.1-only 备用入口）。
 - **EIP 与私网 IP**：ECS 的公网 IP 若为 NAT 映射的弹性 IP，`docker` 监听 `0.0.0.0` 才能被外部访问，当前配置已是。
 
 ### 5.1 大陆机房：备案空窗期怎么跑
@@ -396,6 +396,7 @@ df -h /; du -sh /var/lib/docker                            # 磁盘告警先看�
 | `/healthz` 200 但 `/api/llm` 500 | LLM key 或 base URL 错 | `/healthz` 会探数据库；LLM 错误查 app 日志里的上游响应 |
 | 接口 200 但回复一次性吐完 | Caddy 缓冲没关 | 确认 `Caddyfile` 里 `/api/*` 有 `flush_interval -1`，且请求真的走了 `handle /api/*` |
 | `/api/realtime` 连不上 | WS 被通用 `/api/*` 规则吃掉 | `Caddyfile` 里 `@ws` 必须在 `handle /api/*` 之前 |
+| Firefox 控制台 `wss://.../api/realtime` 1006 | 同源 WS 升级被重置（Firefox 报 1006）；客户端只在握手失败后切到 8443 | 确认 Caddy 8443 配了 `protocols h1`、`REALTIME_WS_PORT=8443`，且安全组放通 8443 |
 | 并发一高就 `timeout exceeded acquiring connection` | 读池 `max` 太小 | `READ_POOL_SIZE=6`（Go 侧钳制在 [4,6]）；还不行就外接连接池或换 RDS |
 | 限流误伤 | 单容器下 `internal/hot` 是全站共享桶 | 调 `GLOBAL_MAX_REQUESTS`，或把它挪到 Caddy/Redis |
 | 域名打不开但 IP 正常 | 大陆机房未备案 / 安全组没放通 443 | 备案或换香港节点；控制台查安全组 |

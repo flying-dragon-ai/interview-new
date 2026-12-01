@@ -6,6 +6,7 @@ import (
 	"io"
 	"math"
 	"net/http"
+	"strconv"
 	"strings"
 
 	"interview/backend/internal/httpx"
@@ -172,8 +173,16 @@ func (s *Server) handleRealtimeToken(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	endpoint, model := stepfun.RealtimeTarget(s.getenv)
-	httpx.JSON(w, 200, map[string]any{
+	payload := map[string]any{
 		"token": issued.Token, "expires_in": issued.ExpiresIn, "expires_at": issued.ExpiresAt,
 		"endpoint": endpoint, "model": model,
-	})
+	}
+	// 同源 WS 升级在部分 Firefox / 网络组合下会被重置（1006）；生产下发
+	// 8443 的 HTTP/1.1-only 备用入口，前端只在握手失败后切换。未配置时保持同源，不影响本地开发。
+	if raw := strings.TrimSpace(s.getenv("REALTIME_WS_PORT")); raw != "" {
+		if port, err := strconv.Atoi(raw); err == nil && port > 0 && port <= 65535 {
+			payload["ws_port"] = port
+		}
+	}
+	httpx.JSON(w, 200, payload)
 }
