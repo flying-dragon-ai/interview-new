@@ -1,6 +1,7 @@
 import { test, mock } from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  REALTIME_INPUT_SAMPLE_RATE,
   RealtimeClient,
   RealtimeUnavailableError,
   type RealtimeEvents,
@@ -69,6 +70,8 @@ async function makeClient(overrides: Record<string, unknown> = {}): Promise<Harn
     onVadStart: () => log.push('vadStart'),
     onVadStop: () => log.push('vadStop'),
     onUserTranscript: (p: { text: string; isFinal: boolean }) => log.push(`transcript:${p.text}:${p.isFinal}`),
+    onAssistantTextDelta: (text: string) => log.push(`assistantDelta:${text}`),
+    onAssistantTextDone: (text: string) => log.push(`assistantDone:${text}`),
     onError: (e: { code: string; message: string }) => log.push(`error:${e.code}`),
     onClose: () => log.push('close'),
   };
@@ -110,6 +113,10 @@ test('create：凭证 503 → RealtimeUnavailableError(fallback=push-to-talk)', 
     }),
     (err: unknown) => err instanceof RealtimeUnavailableError && err.fallback === 'push-to-talk'
   );
+});
+
+test('上行采样率与 StepFun cookbook 一致：24kHz pcm16', () => {
+  assert.equal(REALTIME_INPUT_SAMPLE_RATE, 24000);
 });
 
 test('start：open 即发 session.update(server_vad)，麦克风流 → append 帧', async () => {
@@ -182,11 +189,15 @@ test('冷却期：onVadStart 后 cooldownMs 内第二次 speech_started 被忽�
   h.client.dispose();
 });
 
-test('耳会话在 response.created 时再取消；嘴会话不取消', async () => {
+test('耳会话不在 speech_started 提前 cancel；等 response.created 再取消；嘴会话不取消', async () => {
   const ear = await makeClient({ channel: 'ear' });
   ear.client.start();
   ear.sockets[0].open();
   await sleep(5);
+  // 2026-12 实测：耳会话在 speech_started 立刻 cancel 会让输入轮停在 delta，
+  // 收不到 speech_stopped/committed/completed；只能在 response.created 取消。
+  ear.sockets[0].emit({ type: 'input_audio_buffer.speech_started', item_id: 'm1' });
+  assert.equal(ear.sockets[0].sentJson().filter((m) => m.type === 'response.cancel').length, 0);
   const before = ear.sockets[0].sentJson().filter((m) => m.type === 'response.cancel').length;
   ear.sockets[0].emit({ type: 'response.created' });
   assert.equal(ear.sockets[0].sentJson().filter((m) => m.type === 'response.cancel').length, before + 1);
@@ -201,7 +212,7 @@ test('耳会话在 response.created 时再取消；嘴会话不取消', async ()
   mouth.client.dispose();
 });
 
-test('转写：completed → onUserTranscript(isFinal=true)；response.* 全部忽略', async () => {
+test('转写：completed → onUserTranscript(isFinal=true)；AI 字幕走 transcript/text 事件', async () => {
   const h = await makeClient();
   h.client.start();
   h.sockets[0].open();
@@ -210,9 +221,31 @@ test('转写：completed → onUserTranscript(isFinal=true)；response.* 全部�
   h.sockets[0].emit({ type: 'response.text.delta', delta: '你好' });
   h.sockets[0].emit({ type: 'response.audio_transcript.done', transcript: '模型回复' });
   h.sockets[0].emit({ type: 'session.created', session: {} });
-  assert.deepEqual(h.events.log, []);
+  assert.deepEqual(h.events.log, ['assistantDelta:你好', 'assistantDone:模型回复']);
   h.sockets[0].emit({ type: 'conversation.item.input_audio_transcription.completed', transcript: '我认为应该先做调研' });
-  assert.deepEqual(h.events.log, ['transcript:我认为应该先做调研:true']);
+  assert.deepEqual(h.events.log, [
+    'assistantDelta:你好',
+    'assistantDone:模型回复',
+    'transcript:我认为应该先做调研:true',
+  ]);
+  h.client.dispose();
+});
+
+test('AI 字幕：text.done 兜底；同一 response 的重复 done 只上报一次', async () => {
+  const h = await makeClient();
+  h.client.start();
+  h.sockets[0].open();
+  await sleep(5);
+  h.sockets[0].emit({ type: 'response.created' });
+  h.sockets[0].emit({ type: 'response.text.delta', delta: '完整' });
+  h.sockets[0].emit({ type: 'response.text.done', text: '完整回复' });
+  h.sockets[0].emit({ type: 'response.audio_transcript.done', transcript: '完整回复' });
+  assert.deepEqual(h.events.log, ['assistantDelta:完整', 'assistantDone:完整回复']);
+
+  // 新 response 可以再次上报完结
+  h.sockets[0].emit({ type: 'response.created' });
+  h.sockets[0].emit({ type: 'response.text.done', text: '第二句' });
+  assert.deepEqual(h.events.log, ['assistantDelta:完整', 'assistantDone:完整回复', 'assistantDone:第二句']);
   h.client.dispose();
 });
 

@@ -20,7 +20,7 @@
       → POST /api/realtime-token      签发 15min 短时凭证
       → WS /api/realtime?token=…      服务端持 key 连 wss://api.stepfun.com/v1/realtime
       → session.update{modalities, pcm16, server_vad}
-      → 麦克风 16k pcm16 → input_audio_buffer.append
+      → 麦克风 24k pcm16 → input_audio_buffer.append
       → 转写 conversation.item.input_audio_transcription.completed → sendUserSpeech()
       → 台词：conversation.item.create + response.create（按音色分路，1 耳 + N 嘴）
 失败 → realtimeStatus = 'fallback' → 按键说话（/api/asr）→ 浏览器识别 → 纯文字

@@ -57,20 +57,20 @@ query-param 鉴权。因此前端不能直连上游，必须走**服务端 WS �
 | `input_audio_buffer.speech_started` | `audio_start_ms`, `item_id` | **实时打断触发源**（文档原话：一般用于打断场景） |
 | `input_audio_buffer.speech_stopped` | `audio_end_ms`, `item_id` | 用户说话结束 → 可提交发言 |
 | `input_audio_buffer.committed` / `.cleared` | `item_id` | 调试 |
+| `conversation.item.input_audio_transcription.delta` | `item_id`, `delta` | 用户语音转写增量（实测存在；当前只消费 final） |
 | `conversation.item.input_audio_transcription.completed` | `item_id`, `transcript` | **用户语音最终转写** |
 | `conversation.item.created` / `.deleted` | item | 对话历史同步（忽略） |
-| `response.audio.delta` / `response.audio.done` | base64 pcm16 | AI 侧音频（本项目忽略，见 §4） |
-| `response.audio_transcript.delta` / `.done` | 文本 | AI 回复文本流（忽略） |
+| `response.audio.delta` / `response.audio.done` | base64 pcm16 | AI 侧音频（`RealtimePlayback` 按 24k 播放） |
+| `response.audio_transcript.delta` / `.done` | `delta` / `transcript` | AI 回复字幕（消费；done 兼容 `text`） |
 | `response.thinking.delta` / `.done` | 文本 | 推理流（忽略） |
-| `response.text.delta` / `.done` | 文本 | 文本回复（忽略） |
+| `response.text.delta` / `.done` | 文本 | 文本回复兜底字幕（消费） |
 | `response.output_item.added` | item | 响应项创建（忽略） |
 | `error` | `error.type`：`invalid_request_error` / `server_error` 等 | 适配层统一上抛 `onError` |
 
-**用户侧没有转写 delta 事件**——只有 `speech_stopped` 之后的
-`conversation.item.input_audio_transcription.completed`（最终结果）。因此
-`RealtimeEvents.onUserTranscript` 只会收到 `isFinal: true`；说话期间的字幕条展示「你正在说…」
-占位（由 `speech_started/stopped` 驱动），不等流式转写。E2E-4 的「持续更新」由
-VAD 事件 + 分段 final 转写保证。
+**用户侧有转写 delta 事件**（2026-12 实测），但 UI 只在 `completed` 后把最终文本交给
+`sendUserSpeech`；说话期间仍展示「你正在说…」占位。AI 侧字幕优先读
+`response.audio_transcript.done.transcript`，并用 `response.text.*` 兜底。
+**输入/输出采样率都是 24000 Hz 单声道 PCM16**；16k 输入实测会超时，不再使用。
 
 ## 4. 关闭自动回复（本项目把 Realtime 当「流式 ASR + VAD」用）
 ## 4. 自动回复治理（M8 起：Realtime 为唯一语音通道，AI 语音走 response.audio）
@@ -79,7 +79,10 @@ server_vad 模式下 `input_audio_buffer.append` 会自动触发大模型推理�
 「流式 ASR + VAD」用（取消 + 忽略全部 response.*）；**M8 全面切换后语义升级**：
 
 1. 用户侧链路不变：`speech_started` → 400ms 确认窗 → onVadStart；转写 `completed` → sendUserSpeech；
-2. `speech_started` 仍立即 `response.cancel` —— 目的是掐掉模型对用户语音的**自由发挥**（面试内容必须由导演 LLM 生成）；
+2. **耳会话不在 `speech_started` 立即 `response.cancel`**。2026-12 实测：提前 cancel 会让输入轮停在
+   `conversation.item.input_audio_transcription.delta`，`speech_stopped / committed / completed`
+   都不再到达；改为等 `response.created` 时再取消自动回复。duplex / mouth 的 barge-in 仍立即 cancel。
+   这保证面试内容仍由导演 LLM 生成；
 3. AI 发言：导演 LLM 生成台词 → `RealtimeClient.speak(line)` 发送
    `conversation.item.create`（user 文本，附【台词播报】逐字指令）+ `response.create`；
 4. AI 音频消费：`response.audio.delta`（base64 pcm16，默认按 24kHz 解码，实测不符只改
@@ -100,7 +103,7 @@ server_vad 模式下 `input_audio_buffer.append` 会自动触发大模型推理�
 
 | 层 | 机制 | 取值 |
 |---|---|---|
-| 服务端 | `energy_awakeness_threshold` | 默认 2500；TTS 回采误触多时上调（AEC 失效的兜底旋钮） |
+| 服务端 | `energy_awakeness_threshold` | 本项目 1200（2500 会吞掉开口前约 2.5s；噪声环境可上调） |
 | 服务端 | `silence_duration_ms` | 默认 100ms（结束判定）；保持默认 |
 | 客户端 | 400ms 静音确认窗 | `speech_started` 后连续 ≥400ms 有声才算真开口（咳嗽/键盘误触过滤） |
 | 客户端 | 800ms 冷却 | 打断后 800ms 内忽略新的 `speech_started`（防 AI 尾音回采连锁触发） |

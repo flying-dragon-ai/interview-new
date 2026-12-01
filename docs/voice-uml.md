@@ -32,7 +32,7 @@ graph TB
     M2["RealtimeClient<br/>channel='mouth' voice=B"]
     PB["RealtimePlayback<br/>AudioContext 队列 24kHz"]
     VS["VoiceService<br/>降级链路"]
-    MIC["麦克风<br/>AudioWorklet → pcm16 16kHz"]
+    MIC["麦克风<br/>AudioWorklet → pcm16 24kHz"]
     SPK["扬声器"]
   end
 
@@ -264,7 +264,7 @@ sequenceDiagram
     W->>W: verifyToken(HMAC+过期) → 401 或放行
     W->>W: UpstreamWebSocket(StepFun, Bearer key)
     C->>W: session.update{modalities, instructions, pcm16, server_vad}
-    C->>C: startMic()（AudioWorklet → 16k pcm16）
+    C->>C: startMic()（AudioWorklet → 24k pcm16）
     R->>R: ear.setLocalBargeHandler(() => stopAll())
     R->>P: openMouths()（并行预热，失败只记 warn）
     P->>C: createClient({channel:'mouth', voice}) × N
@@ -417,7 +417,7 @@ flowchart LR
 
 | 常量 | 值 | 位置 |
 |---|---|---|
-| 输入采样率 | 16000 Hz pcm16 | `REALTIME_INPUT_SAMPLE_RATE` |
+| 输入采样率 | 24000 Hz pcm16 | `REALTIME_INPUT_SAMPLE_RATE` |
 | 输出采样率 | 24000 Hz pcm16 | `REALTIME_OUTPUT_SAMPLE_RATE` |
 | VAD 确认窗 | 400 ms | `confirmWindowMs` |
 | 打断冷却 | 800 ms | `cooldownMs` |

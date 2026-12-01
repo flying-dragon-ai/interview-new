@@ -14,6 +14,7 @@
  * - 所有 StepFun 专有事件名只允许出现在本文件（+ docs/stepfun-realtime-notes.md）
  * - 麦克风必须开 AEC/NS/AGC（否则 AI 语音回采导致 VAD 自我触发）
  * - 鉴权：浏览器不能设 WS 头 → 同源 /api/realtime 服务端代理（C9 前端 0 key）
+ * - 官方协议：https://platform.stepfun.com/docs/zh/api-reference/realtime/chat
  */
 
 import { base64ToInt16Array, int16ArrayToBase64 } from './binary.ts';
@@ -28,9 +29,9 @@ export interface RealtimeEvents {
   onError(e: { code: string; message: string }): void;
   /** 连接终结且重连耗尽（或 start 失败）→ 上层降级 push-to-talk */
   onClose(): void;
-  /** AI 语音字幕流（response.audio_transcript.delta） */
+  /** AI 语音字幕流（response.audio_transcript.delta，兼容 response.text.delta） */
   onAssistantTextDelta?(text: string): void;
-  /** AI 语音字幕完结（response.audio_transcript.done） */
+  /** AI 语音字幕完结（response.audio_transcript.done，兼容 response.text.done / response.done.output） */
   onAssistantTextDone?(text: string): void;
   /** AI 播放态变化（开始/排空/被打断）——上层驱动 speakingCharId */
   onPlaybackChange?(speaking: boolean): void;
@@ -116,7 +117,13 @@ export class RealtimeUnavailableError extends Error {
   }
 }
 
-/** 上行音频采样率：文档未标注（见 notes §7 开放问题），按 StepFun 实时 ASR 惯例 16kHz pcm16；实测不符只改这里 */
+/**
+ * 上行音频采样率：StepFun 官方 Realtime cookbook 要求输入/输出都用 24kHz 单声道 PCM16。
+ * 2026-12 实测：同一段 TTS 音频按 16kHz 送入只收到 transcription.delta 后超时；
+ * 按 24kHz 送入得到完整转写。不要按“实时 ASR 惯例 16k”改回去。
+ */
+export const REALTIME_INPUT_SAMPLE_RATE = 24000;
+
 /**
  * 台词播报默认指令（session.update instructions）：
  * 告知模型自身是「面试室语音通道」，日常用户语音输入不回话（response.cancel 兜底），
@@ -129,8 +136,6 @@ export const DEFAULT_BROADCAST_INSTRUCTIONS =
 /** 耳会话人设：只做听写，不生成可播放的回答 */
 export const DEFAULT_EAR_INSTRUCTIONS =
   '你是面试室的听写通道，只负责感知用户是否在说话。不要回答，不要播报，不要展开任何内容。';
-
-export const REALTIME_INPUT_SAMPLE_RATE = 16000;
 
 /**
  * VAD 能量唤醒阈值。
@@ -186,11 +191,15 @@ export class RealtimeClient {
   private muted = false;
   private disposed = false;
   private intentionalClose = false;
+  /** 麦克风管线正在建立：open 与 session.created/updated 可能连续触发，避免重复 getUserMedia */
+  private micStarting = false;
   private reconnectAttempt = 0;
   /** 至少成功建连一次（收到上游 session.created/updated 才算；代理先 101 后 429 不算） */
   private everOpened = false;
   /** 已请求取消当前 AI 回复：response.created 补发 cancel，迟到的 audio.delta 丢弃 */
   private cancelPending = false;
+  /** 当前 response 的 AI 字幕是否已经完结（避免 transcript.done + text.done + response.done 三连重复） */
+  private assistantDone = false;
   private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
   private vadConfirmTimer: ReturnType<typeof setTimeout> | null = null;
   private lastBargeAt = -Infinity;
@@ -283,8 +292,9 @@ export class RealtimeClient {
   speak(text: string, delivery: 'wrap' | 'verbatim' = 'wrap'): void {
     const line = text.trim();
     if (!line) return;
-    // 新台词 = 新回复：清除上一轮的取消标记
+    // 新台词 = 新回复：清除上一轮的取消标记与字幕完结标记
     this.cancelPending = false;
+    this.assistantDone = false;
     const payload =
       delivery === 'verbatim'
         ? line
@@ -369,7 +379,8 @@ export class RealtimeClient {
       this.sendJson({ type: 'session.update', session });
       this._state = 'open';
       this.events.onOpen?.();
-      if (this.channel !== 'mouth') void this.startMic();
+      // 麦克风必须等上游 session.created/updated 之后再开：
+      // 早于 session 配置的 append 帧会被上游忽略，VAD 可能永远不触发。
     };
 
     ws.onmessage = (ev) => {
@@ -433,7 +444,13 @@ export class RealtimeClient {
   }
 
   private handleMessage(data: unknown): void {
-    let msg: { type?: string; transcript?: string; error?: { type?: string; message?: string } };
+    let msg: {
+      type?: string;
+      transcript?: string;
+      text?: string;
+      delta?: string;
+      error?: { type?: string; message?: string };
+    };
     try {
       msg = JSON.parse(String(data));
     } catch {
@@ -450,6 +467,8 @@ export class RealtimeClient {
         this.handleVadStop();
         break;
       case 'response.created':
+        // 新 response 意味着上一轮字幕已归档；允许这一轮重新发 done。
+        this.assistantDone = false;
         // speech_stopped 当下响应往往还没创建，cancel 会变成 "no ongoing response to cancel"。
         // 耳会话等响应真正出现再取消；嘴会话在 barge-in 早于 response.created 时也要补发。
         if (this.channel === 'ear' || this.cancelPending) this.sendJson({ type: 'response.cancel' });
@@ -462,19 +481,24 @@ export class RealtimeClient {
       case 'response.audio.delta':
         // 耳会话的模型音频一律丢弃；已取消的回复迟到音频也不得入队（否则 barge-in 后 AI 继续说话）
         if (this.channel === 'ear' || this.cancelPending) break;
-        if (typeof (msg as { delta?: unknown }).delta === 'string' && (msg as { delta: string }).delta) {
-          this.playback.enqueue((msg as { delta: string }).delta);
+        if (msg.delta) {
+          this.playback.enqueue(msg.delta);
           this.events.onPlaybackChange?.(true);
         }
         break;
       case 'response.audio_transcript.delta':
-        if (this.cancelPending) break;
-        if (typeof (msg as { delta?: unknown }).delta === 'string' && (msg as { delta: string }).delta) {
-          this.events.onAssistantTextDelta?.((msg as { delta: string }).delta);
-        }
+      case 'response.text.delta':
+        if (this.cancelPending || this.channel === 'ear') break;
+        if (msg.delta) this.events.onAssistantTextDelta?.(msg.delta);
         break;
       case 'response.audio_transcript.done':
-        if (!this.cancelPending) this.events.onAssistantTextDone?.(String((msg as { text?: unknown }).text ?? ''));
+        if (this.cancelPending || this.channel === 'ear') break;
+        // 官方字段是 transcript；兼容旧实现/个别模型的 text 字段。
+        if (typeof (msg.transcript ?? msg.text) === 'string') this.emitAssistantDone(msg.transcript ?? msg.text ?? '');
+        break;
+      case 'response.text.done':
+        if (this.cancelPending || this.channel === 'ear') break;
+        if (typeof (msg.text ?? msg.transcript) === 'string') this.emitAssistantDone(msg.text ?? msg.transcript ?? '');
         break;
       case 'response.done':
         // 一次台词播报结束（音频排空由 playback.onended 兜底，这里同步收敛播放态）
@@ -487,6 +511,7 @@ export class RealtimeClient {
         // 否则每轮 500ms 重连永不耗尽，耳会话永远不会走降级。
         this.everOpened = true;
         this.reconnectAttempt = 0;
+        if (this.channel !== 'mouth') void this.startMic();
         break;
       case 'error': {
         const code = msg.error?.type ?? 'REALTIME_ERROR';
@@ -502,13 +527,24 @@ export class RealtimeClient {
     }
   }
 
+  /** 字幕完结只上报一次：StepFun 可能同时发 transcript.done 与 text.done。 */
+  private emitAssistantDone(text: string): void {
+    const trimmed = text.trim();
+    if (!trimmed || this.assistantDone || this.cancelPending) return;
+    this.assistantDone = true;
+    this.events.onAssistantTextDone?.(trimmed);
+  }
+
   /** VAD 起点：冷却过滤 → 400ms 确认窗（窗内 speech_stopped 则视为咳嗽/键盘误触，不上报） */
   private handleVadStart(): void {
     const now = this.opts.now();
     if (now - this.lastBargeAt < this.opts.cooldownMs) return;
     if (this.vadConfirmTimer) return; // 已在确认窗内
-    // 掐掉模型对用户语音的自动回复（AI 台词经显式 response.create 触发）
-    this.sendJson({ type: 'response.cancel' });
+    // 掐掉模型对用户语音的自动回复（AI 台词经显式 response.create 触发）。
+    // 耳会话不能在 speech_started 立刻 cancel：实测（2026-12）会把整个输入轮
+    // 停在 transcription.delta，speech_stopped/committed/completed 都不再到达。
+    // 耳会话的回复由 response.created 时补发 cancel 处理。
+    if (this.channel !== 'ear') this.sendJson({ type: 'response.cancel' });
     this.localBargeHandler?.();
     if (this.playback.playing) {
       this.playback.stop();
@@ -538,7 +574,8 @@ export class RealtimeClient {
   }
 
   private async startMic(): Promise<void> {
-    if (this.mic || this.disposed) return;
+    if (this.mic || this.disposed || this.micStarting || this._state !== 'open') return;
+    this.micStarting = true;
     try {
       const micFactory = this.opts.micFactory ?? defaultMicFactory;
       const handle = await micFactory((pcm16Base64) => {
@@ -570,6 +607,8 @@ export class RealtimeClient {
         message: `麦克风不可用: ${err instanceof Error ? err.message : String(err)}`,
       });
       this.events.onClose();
+    } finally {
+      this.micStarting = false;
     }
   }
 
@@ -602,7 +641,7 @@ function defaultWsUrl(token: string): string {
 }
 
 /**
- * 默认麦克风管线：getUserMedia(AEC/NS/AGC 必须开) → AudioContext → 降采样 16kHz Int16 → base64
+ * 默认麦克风管线：getUserMedia(AEC/NS/AGC 必须开) → AudioContext → 降采样 24kHz Int16 → base64
  * AudioWorklet 优先、ScriptProcessor 兜底（iOS Safari 兼容）
  */
 async function defaultMicFactory(onFrame: (pcm16Base64: string) => void): Promise<MicHandle> {

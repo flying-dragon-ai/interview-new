@@ -31,6 +31,8 @@ class MockWs implements WsLike {
   open(): void {
     this.readyState = 1;
     this.onopen?.();
+    // 真实上游的第一条事件一定是 session.created；客户端要等它确认后才开麦。
+    this.emit({ type: 'session.created', session: {} });
   }
   emit(obj: Record<string, unknown>): void {
     this.onmessage?.({ data: JSON.stringify(obj) });

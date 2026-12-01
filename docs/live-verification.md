@@ -66,21 +66,24 @@ conversation.item.create + response.create
 - `session.update` 的字段（`modalities` / `instructions` / `voice` / `input_audio_format` /
   `output_audio_format` / `turn_detection`）与官方 API 参考逐字一致，全部被接受。
 
-### 2.3 输入侧：16k + 自动转写（闭环验证）
+### 2.3 输入侧：24k + 自动转写（2026-12 复核）
 
-没有 TTS 额度，所以用**模型自己说的话**当输入：先让嘴会话说一句（24k PCM），
-线性插值降到 16k，按 100ms 一帧实时喂给耳会话：
+官方 Realtime cookbook 明确输入/输出都用 **24kHz 单声道 PCM16**。用 `/api/tts` 生成一段
+3.76s 的 24k PCM，按 100ms 一帧实时喂给耳会话：
 
 ```
-input_audio_buffer.append ×46（4.6s 语音）+ 2s 尾静音
+input_audio_buffer.append ×24k（3.76s 语音）+ 1s 尾静音
   → input_audio_buffer.speech_started
+  → conversation.item.input_audio_transcription.delta ×N
   → input_audio_buffer.speech_stopped
   → input_audio_buffer.committed
   → conversation.item.input_audio_transcription.completed
-     transcript = "你好，我是本场面试官。我们今天讨论一下产品增长。"
+     transcript = "实时语音输入测试，请转写这句话。"
 ```
 
-- **16k 输入正确**：转写与喂进去的语音逐字一致。
+- **24k 输入正确**：转写与喂进去的语音逐字一致。
+- **16k 输入已不可用**：同一段音频按 16k 送入只收到 `transcription.delta` 后超时，
+  因此 `REALTIME_INPUT_SAMPLE_RATE` 固定 24000；旧版 16k 结论作废。
 - **转写是自动的**：`session.update` 里没有任何 `input_audio_transcription` 字段
   （官方 schema 里也没有），事件照发 —— 之前报告里的开放问题**关闭**。
 - 耳会话也会 `response.audio.delta`（模型想回答用户）→ 证实客户端在

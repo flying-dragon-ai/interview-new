@@ -125,7 +125,7 @@ export class EchoSuppressor {
 
   /**
    * 判决一帧是否上行。
-   * @param pcm16 16k 单声道 PCM16
+   * @param pcm16 24k 单声道 PCM16（StepFun Realtime 上行）
    * @param playing 播放器当前是否在出声（可每帧传入，等价于 setPlaying）
    */
   process(pcm16: Int16Array, playing: boolean): FrameVerdict {
