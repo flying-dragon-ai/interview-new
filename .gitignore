@@ -61,6 +61,11 @@ $RECYCLE.BIN/
 .env.*
 !.env.example
 
+# 部署脚本在仓库根生成的密钥文件（scripts/ecs/deploy.sh、bootstrap.sh）：
+# app.env / deploy.env 含 DEEPSEEK_* / STEPFUN_* / DATABASE_URL / POSTGRES_PASSWORD 明文。
+# *.env 兜住它们以及任何 <name>.env；.env.example 模板不受影响。
+*.env
+
 # 设置页（/api/settings）写入的运行时配置：含明文密钥，绝不入库
 .runtime-config.json
 .runtime-config.json.*.tmp
@@ -124,6 +129,11 @@ temp/
 *.temp
 *~
 
+# 数据库备份（backend/deploy/backup.sh 的输出）
+*.dump
+*.dump.gz
+backups/
+
 # ============================================================
 # 本地数据库文件（真实数据在 RDS，本地只允许临时库）
 # ============================================================
@@ -171,6 +181,11 @@ tripo-out/
 autoresearch.*
 # 会话 worktree 容器（autoresearch/<session-id>/）
 autoresearch/
+
+# 基准脚手架：autoresearch.sh 调用的 bench/ 与 backend/bench/，与 autoresearch.* 同源。
+# 要发布这套基准，删掉下面两行，并把 autoresearch.sh 一起提交。
+/bench/
+/backend/bench/
 
 # 支付宝密钥文件（含应用私钥，绝不入库）
 *.docx
