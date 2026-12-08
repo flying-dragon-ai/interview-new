@@ -44,9 +44,9 @@ graph TB
   end
 
   subgraph Upstream["StepFun"]
-    RT["wss://api.stepfun.com/v1/realtime<br/>stepaudio-3-realtime-preview"]
-    T2["/v1/audio/speech<br/>stepaudio-3-tts"]
-    A2["/v1/audio/asr/sse<br/>stepaudio-3-asr-max"]
+    RT["wss://api.stepfun.com/v1/realtime<br/>step-audio-2-mini"]
+    T2["/v1/audio/speech<br/>stepaudio-2.5-tts"]
+    A2["/v1/audio/asr/sse<br/>stepaudio-2.5-asr"]
   end
 
   UI --> SC

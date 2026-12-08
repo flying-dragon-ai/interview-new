@@ -13,8 +13,6 @@ import (
 )
 
 const (
-	stepASRURL          = "https://api.stepfun.com/v1/audio/asr/sse"
-	stepTTSURL          = "https://api.stepfun.com/v1/audio/speech"
 	maxAudioBase64Chars = 14_000_000
 )
 
@@ -59,9 +57,10 @@ func (s *Server) handleASRToken(w http.ResponseWriter, r *http.Request) {
 		httpx.Err(w, 500, err.Error())
 		return
 	}
+	asrEndpoint, asrModel := stepfun.ASRTarget(s.getenv)
 	httpx.JSON(w, 200, map[string]any{
 		"token": issued.Token, "expires_in": issued.ExpiresIn, "expires_at": issued.ExpiresAt,
-		"endpoint": stepfun.Config.ASR.Endpoint, "model": stepfun.Config.ASR.Model,
+		"endpoint": asrEndpoint, "model": asrModel,
 	})
 }
 
@@ -80,6 +79,7 @@ func (s *Server) handleASR(w http.ResponseWriter, r *http.Request) {
 		})
 		return
 	}
+	asrEndpoint, asrModel := stepfun.ASRTarget(s.getenv)
 	body := httpx.ReadBodyJSON(r)
 	audio, _ := body["audio"].(string)
 	if audio == "" {
@@ -103,7 +103,7 @@ func (s *Server) handleASR(w http.ResponseWriter, r *http.Request) {
 		language = "zh"
 	}
 	transcription := map[string]any{
-		"language": language, "model": stepfun.Config.ASR.Model, "enable_itn": true,
+		"language": language, "model": asrModel, "enable_itn": true,
 	}
 	if arr, ok := body["hotwords"].([]any); ok && len(arr) > 0 {
 		var hotwords []string
@@ -129,7 +129,7 @@ func (s *Server) handleASR(w http.ResponseWriter, r *http.Request) {
 			"input": map[string]any{"transcription": transcription, "format": fmtMap},
 		},
 	})
-	req, err := http.NewRequestWithContext(r.Context(), http.MethodPost, stepASRURL, bytes.NewReader(upstreamBody))
+	req, err := http.NewRequestWithContext(r.Context(), http.MethodPost, asrEndpoint, bytes.NewReader(upstreamBody))
 	if err != nil {
 		httpx.JSON(w, 502, map[string]any{"error": "ASR_UPSTREAM_UNREACHABLE", "message": err.Error()})
 		return

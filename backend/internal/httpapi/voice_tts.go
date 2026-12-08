@@ -42,10 +42,10 @@ func (s *Server) handleTTSToken(w http.ResponseWriter, r *http.Request) {
 	if voiceID != "" {
 		voice = voiceID
 	}
+	ttsEndpoint, ttsModel := stepfun.TTSTarget(s.getenv)
 	httpx.JSON(w, 200, map[string]any{
 		"token": issued.Token, "expires_in": issued.ExpiresIn, "expires_at": issued.ExpiresAt,
-		"endpoint": stepfun.Config.TTS.Endpoint, "model": stepfun.Config.TTS.Model,
-		"fallback_models": stepfun.Config.TTS.FallbackModels, "voice_id": voice,
+		"endpoint": ttsEndpoint, "model": ttsModel, "voice_id": voice,
 	})
 }
 
@@ -64,6 +64,7 @@ func (s *Server) handleTTS(w http.ResponseWriter, r *http.Request) {
 		})
 		return
 	}
+	ttsEndpoint, ttsModel := stepfun.TTSTarget(s.getenv)
 	body := httpx.ReadBodyJSON(r)
 	text := strings.TrimSpace(bodyString(body, "text"))
 	voiceID := strings.TrimSpace(bodyString(body, "voice_id"))
@@ -72,7 +73,7 @@ func (s *Server) handleTTS(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if len([]rune(text)) > 1000 {
-		httpx.Err(w, 400, "text 超过 1000 字上限（stepaudio-3-tts）")
+		httpx.Err(w, 400, "text 超过 1000 字上限（"+ttsModel+"）")
 		return
 	}
 	sessionKey := ""
@@ -88,7 +89,7 @@ func (s *Server) handleTTS(w http.ResponseWriter, r *http.Request) {
 		rate = math.Min(2, math.Max(0.5, f))
 	}
 	upstream := map[string]any{
-		"model": stepfun.Config.TTS.Model, "input": text, "voice": voiceID,
+		"model": ttsModel, "input": text, "voice": voiceID,
 		"response_format": "pcm", "sample_rate": 24000, "speed": rate, "stream_format": "sse",
 	}
 	if ins := strings.TrimSpace(bodyString(body, "instruction")); ins != "" {
@@ -99,7 +100,7 @@ func (s *Server) handleTTS(w http.ResponseWriter, r *http.Request) {
 		upstream["instruction"] = ins
 	}
 	raw, _ := json.Marshal(upstream)
-	req, err := http.NewRequestWithContext(r.Context(), http.MethodPost, stepTTSURL, bytes.NewReader(raw))
+	req, err := http.NewRequestWithContext(r.Context(), http.MethodPost, ttsEndpoint, bytes.NewReader(raw))
 	if err != nil {
 		httpx.JSON(w, 502, map[string]any{"error": "TTS_UPSTREAM_UNREACHABLE", "message": err.Error()})
 		return

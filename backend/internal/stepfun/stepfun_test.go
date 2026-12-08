@@ -58,3 +58,35 @@ func TestRealtimeTargetOverride(t *testing.T) {
 		t.Fatal("默认值失效")
 	}
 }
+
+func TestASRTargetOverride(t *testing.T) {
+	env := map[string]string{
+		"STEPFUN_ASR_ENDPOINT": "https://custom.example/v1/audio/asr/sse",
+		"STEPFUN_ASR_MODEL":    "stepaudio-2.5-asr",
+	}
+	get := func(k string) string { return env[k] }
+	ep, model := ASRTarget(get)
+	if ep != "https://custom.example/v1/audio/asr/sse" || model != "stepaudio-2.5-asr" {
+		t.Fatalf("覆盖失效: %s %s", ep, model)
+	}
+	ep, model = ASRTarget(func(string) string { return "" })
+	if ep != Config.ASR.Endpoint || model != Config.ASR.Model {
+		t.Fatal("默认值失效")
+	}
+}
+
+func TestTTSTargetOverride(t *testing.T) {
+	env := map[string]string{
+		"STEPFUN_TTS_ENDPOINT": "https://custom.example/v1/audio/speech",
+		"STEPFUN_TTS_MODEL":    "stepaudio-2.5-tts",
+	}
+	get := func(k string) string { return env[k] }
+	ep, model := TTSTarget(get)
+	if ep != "https://custom.example/v1/audio/speech" || model != "stepaudio-2.5-tts" {
+		t.Fatalf("覆盖失效: %s %s", ep, model)
+	}
+	ep, model = TTSTarget(func(string) string { return "" })
+	if ep != Config.TTS.Endpoint || model != Config.TTS.Model {
+		t.Fatal("默认值失效")
+	}
+}

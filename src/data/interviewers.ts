@@ -9,7 +9,7 @@ import { STEPFUN_VOICE_IDS } from './roleCards.ts';
  */
 
 /** 主持面试官专用音色（候选人不会用到，保证每人独立音色） */
-export const HOST_VOICE_ID = STEPFUN_VOICE_IDS.voice_05;
+export const HOST_VOICE_ID = STEPFUN_VOICE_IDS.voice_04;
 
 export const INTERVIEWERS: InterviewerCard[] = [
   {
@@ -92,7 +92,7 @@ export const INTERVIEWERS: InterviewerCard[] = [
     yearsExperience: 9,
     jobFamilies: ['finance', 'consulting'],
     avatar: 'analyst_01',
-    voiceId: STEPFUN_VOICE_IDS.voice_04,
+    voiceId: STEPFUN_VOICE_IDS.voice_03,
     role: 'lead',
     bio: '做过十余单并购，节奏极快，要求结论先行、数字精确到小数点后一位。',
   },

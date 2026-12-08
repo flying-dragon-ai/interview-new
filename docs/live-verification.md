@@ -1,5 +1,13 @@
 # 真 key 实测记录（2026-11）
 
+> **2026-12 更新（逐模型实测）**：账号当前只有 `step-audio-2-mini`（实时语音）和 `step-gui`（GUI agent）
+> 有额度，其余 35 个模型全部 `402 quota_exceeded` —— 包括 `stepaudio-2.5-asr` / `stepaudio-2.5-tts` /
+> `stepaudio-2.5-realtime` 和所有文本模型。代码默认值因此是：Realtime = `step-audio-2-mini`，
+> ASR / TTS 保留 2.5（额度恢复后直接生效，未恢复时前端降级 Web Speech）。
+> `step-audio-2-mini` 只接受 4 个音色：`qingchunshaonv` / `wenrounansheng` / `livelybreezy-female` /
+> `elegantgentle-female`；并发上限 6 条连接。下面基于 `step-audio-2-mini` 与 `stepaudio-3-*`
+> 的历史结论保留原样不改写。
+
 > 历史记录：文中 `api/_lib` 等 Node/TS 实现与对应测试已随旧后端删除；现行后端为 `backend/`（Go），前端契约不变。
 
 > 目的：把「离线可证」和「必须真 key 才能证」分开。所有密钥只写在 `.env.local`

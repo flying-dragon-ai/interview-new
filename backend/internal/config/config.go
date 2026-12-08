@@ -53,8 +53,13 @@ var Groups = []Group{
 	{
 		ID:          "voice",
 		Title:       "语音（StepFun）",
-		Description: "TTS / ASR 凭证签发。未配置时前端自动降级 Web Speech / 纯文字。",
-		Fields:      []Field{{Key: "STEPFUN_API_KEY", Label: "API Key", Secret: true}},
+		Description: "TTS / ASR / Realtime 凭证签发与模型选择。未配置时前端自动降级 Web Speech / 纯文字。",
+		Fields: []Field{
+			{Key: "STEPFUN_API_KEY", Label: "API Key", Secret: true},
+			{Key: "STEPFUN_ASR_MODEL", Label: "识别模型", Placeholder: "stepaudio-2.5-asr"},
+			{Key: "STEPFUN_TTS_MODEL", Label: "合成模型", Placeholder: "stepaudio-2.5-tts"},
+			{Key: "STEPFUN_REALTIME_MODEL", Label: "实时模型", Placeholder: "stepaudio-2.5-realtime"},
+		},
 	},
 	{
 		ID:        "db",

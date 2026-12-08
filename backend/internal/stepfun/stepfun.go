@@ -16,11 +16,14 @@ import (
 const TokenTTLSeconds = 15 * 60
 
 // Config 是 StepFun 接入规格（附录 G）。
+// 2026-12 实测：账号只有 step-audio-2-mini（实时语音）有额度，ASR / TTS 全部 402。
+// Realtime 默认因此是 step-audio-2-mini；ASR / TTS 保留 2.5 默认值，额度恢复后直接生效。
+// 模型名与端点都能用环境变量覆盖：STEPFUN_ASR_MODEL / STEPFUN_TTS_MODEL /
+// STEPFUN_REALTIME_MODEL 及对应的 _ENDPOINT。
 var Config = struct {
 	TTS struct {
-		Endpoint       string
-		Model          string
-		FallbackModels []string
+		Endpoint string
+		Model    string
 	}
 	ASR struct {
 		Endpoint string
@@ -32,27 +35,25 @@ var Config = struct {
 	}
 }{
 	TTS: struct {
-		Endpoint       string
-		Model          string
-		FallbackModels []string
+		Endpoint string
+		Model    string
 	}{
-		Endpoint:       "wss://api.stepfun.com/v1/realtime/audio",
-		Model:          "stepaudio-3-tts",
-		FallbackModels: []string{"step-tts-mini", "step-audio-2"},
+		Endpoint: "https://api.stepfun.com/v1/audio/speech",
+		Model:    "stepaudio-2.5-tts",
 	},
 	ASR: struct {
 		Endpoint string
 		Model    string
 	}{
 		Endpoint: "https://api.stepfun.com/v1/audio/asr/sse",
-		Model:    "stepaudio-3-asr-max",
+		Model:    "stepaudio-2.5-asr",
 	},
 	Realtime: struct {
 		Endpoint string
 		Model    string
 	}{
 		Endpoint: "wss://api.stepfun.com/v1/realtime",
-		Model:    "stepaudio-3-realtime-preview",
+		Model:    "step-audio-2-mini",
 	},
 }
 
@@ -129,6 +130,32 @@ func RealtimeTarget(getenv func(string) string) (endpoint, model string) {
 	model = strings.TrimSpace(getenv("STEPFUN_REALTIME_MODEL"))
 	if model == "" {
 		model = Config.Realtime.Model
+	}
+	return endpoint, model
+}
+
+// ASRTarget 运行时解析识别模型/端点（env 覆盖优先）。
+func ASRTarget(getenv func(string) string) (endpoint, model string) {
+	endpoint = strings.TrimSpace(getenv("STEPFUN_ASR_ENDPOINT"))
+	if endpoint == "" {
+		endpoint = Config.ASR.Endpoint
+	}
+	model = strings.TrimSpace(getenv("STEPFUN_ASR_MODEL"))
+	if model == "" {
+		model = Config.ASR.Model
+	}
+	return endpoint, model
+}
+
+// TTSTarget 运行时解析合成模型/端点（env 覆盖优先）。
+func TTSTarget(getenv func(string) string) (endpoint, model string) {
+	endpoint = strings.TrimSpace(getenv("STEPFUN_TTS_ENDPOINT"))
+	if endpoint == "" {
+		endpoint = Config.TTS.Endpoint
+	}
+	model = strings.TrimSpace(getenv("STEPFUN_TTS_MODEL"))
+	if model == "" {
+		model = Config.TTS.Model
 	}
 	return endpoint, model
 }

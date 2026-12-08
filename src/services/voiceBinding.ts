@@ -8,51 +8,115 @@ import type { RoleVoice } from '../types.ts';
  *
  * 解析顺序：
  * 1. 显式 realtime_voice_id
- * 2. voice_id 已是当前文档列出的 Realtime 系统音色 → 原样使用
- * 3. voice_id 是本仓库旧 TTS 音色 → 映射到听感最近的系统音色（保证默认可播）
+ * 2. voice_id 已是当前 Realtime 模型接受的系统音色 → 原样使用
+ * 3. voice_id 是历史音色 id → 映射到当前可用音色（保证默认可播）
  * 4. 其余 ID 视为语音复刻 ID，原样透传给 session.update.voice 和 TTS
  *
- * 系统音色是 2026-10-22 对 `stepaudio-3-realtime-preview` 的真 key 握手结果。
- * `GET /v1/audio/system_voices?model=step-tts-2` 的英文 id（soft-spoken-gentleman、
- * vibrant-youth、lively-girl 等）在这个 Realtime 模型上会 400，不能再映射过去。
+ * REALTIME_SYSTEM_VOICES 是 2026-12 对 `step-audio-2-mini` 的真 key 逐音色握手结果：
+ * 24 个候选里只有 4 个被接受，其余返回 `400 voice X is not valid`。
+ * 账号额度恢复、换回 stepaudio-2.5-realtime 后可以扩回更大的集合。
+ *
+ * TTS 侧以 TTS_25_VOICES 为准 —— 官方清单里支持 `stepaudio-2.5-tts` 的全集。
+ * 角色卡的 voice_id 必须同时落在两个集合里（Realtime 主路径 + TTS 降级路径）。
  * 若上游改名，只改本文件。
  */
 
 export const REALTIME_SYSTEM_VOICES = [
-  'boyinnansheng',
-  'cixingnansheng',
   'elegantgentle-female',
-  'jingdiannvsheng',
-  'jilingshaonv',
-  'lengyanyujie',
-  'linjiajiejie',
-  'linjiameimei',
   'livelybreezy-female',
   'qingchunshaonv',
-  'qingniandaxuesheng',
-  'qinqienvsheng',
-  'ruyananshi',
-  'shenchennanyin',
-  'shuangkuaijiejie',
   'wenrounansheng',
-  'wenrounvsheng',
-  'youyanvsheng',
-  'yuanqinansheng',
-  'yuanqishaonv',
-  'zhengpaiqingnian',
-  'zhixingjiejie',
 ] as const;
 
 export type RealtimeSystemVoice = (typeof REALTIME_SYSTEM_VOICES)[number];
 
 /**
- * 角色卡仍在用、但 Realtime 模型不接受的旧 TTS id。
- * 正派青年 / 深沉男音 / 知性姐姐已经能直接作为 Realtime voice，不必再映射。
- * 爽快男声、干练女声会被 400，改接到听感接近、且和主持不撞车的系统音色。
+ * 官方音色清单里支持 `stepaudio-2.5-tts` 的全集（66 个，按官方表格顺序）。
+ * 角色卡的 voice_id 必须落在这个集合里，否则 TTS 会 400 并降级到浏览器语音。
+ * tests/voice-model-compat.test.ts 守着这条约束。
+ */
+export const TTS_25_VOICES = [
+  'qingjuannvsheng',
+  'xiaoyue',
+  'elegantgentle-female',
+  'livelybreezy-female',
+  'zixinnansheng',
+  'wenroushunv',
+  'jingdiannvsheng',
+  'tianmeinvsheng',
+  'yinhejingling',
+  'qingchunshaonv',
+  'dushexiaoyu',
+  'wenrounansheng',
+  'wenrougongzi',
+  'naishengtuanzi',
+  'wenxiuxiaozhe',
+  'chenwenxiaoyan',
+  'ruanmengzaizai',
+  'zhaoqixiaoduo',
+  'boyinnansheng',
+  'jilingshaonv',
+  'linjiameimei',
+  'ruanmengnvsheng',
+  'yuanqishaonv',
+  'lengyanyujie',
+  'qinqienvsheng',
+  'wenrounvsheng',
+  'youyanvsheng',
+  'cixingnansheng',
+  'zhengpaiqingnian',
+  'qingniandaxuesheng',
+  'ruyananshi',
+  'shenchennanyin',
+  'yuanqinansheng',
+  'zhixingjiejie',
+  'shuangkuaijiejie',
+  'tianfeifei',
+  'xiaoyuer',
+  'sujinyan',
+  'linjiajiejie',
+  'wenjingxuejie',
+  'shuangkuainansheng',
+  'huolinvsheng',
+  'qinhenvsheng',
+  'ganliannvsheng',
+  'xiaoqi',
+  'shanghaifemale',
+  'shanghaimale',
+  'Lisa',
+  'Nick',
+  'velvet-youth',
+  'Jake',
+  'Dacey',
+  'candid-girl',
+  'noble-cast',
+  'vibrant-youth',
+  'lively-girl',
+  'soft-spoken-gentleman',
+  'magnetic-voiced-male',
+  'energeticconfident-female',
+  'yingwennvsheng',
+  'yingwennansheng',
+  'Edward',
+  'Emily',
+  'Kaye',
+  'Matthew',
+  'soft-girl',
+] as const;
+
+/**
+ * 历史音色 id → 当前可用音色。
+ *
+ * 2026-12 收敛到 `step-audio-2-mini` 接受的 4 个音色后，角色卡以前用过的 id 全部失效
+ * （上游返回 400）。这里保留映射，让历史会话、克隆配置或外部传入的旧 id 仍能出声。
  */
 export const LEGACY_TTS_TO_REALTIME: Record<string, RealtimeSystemVoice> = {
-  shuangkuainansheng: 'yuanqinansheng',
-  ganliannvsheng: 'elegantgentle-female',
+  zhengpaiqingnian: 'wenrounansheng',
+  shenchennanyin: 'wenrounansheng',
+  shuangkuainansheng: 'wenrounansheng',
+  ganliannvsheng: 'livelybreezy-female',
+  zhixingjiejie: 'livelybreezy-female',
+  linjiajiejie: 'elegantgentle-female',
 };
 
 export type VoiceBindingSource = 'explicit' | 'system' | 'legacy-map' | 'clone';

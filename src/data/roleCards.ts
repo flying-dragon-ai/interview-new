@@ -8,13 +8,19 @@ import type { CandidateBackground, RoleCard } from '../types';
  *   发言策略不重复；音色不重复；形象不重复。
  */
 
-/** StepFun 音色编号 → 官方音色 ID（platform.stepfun.com 官方音色清单，每场 3 角色不重复） */
+/**
+ * StepFun 音色编号 → 官方音色 ID。
+ *
+ * 2026-12：账号只有 `step-audio-2-mini` 有实时额度，它只接受 4 个音色
+ * （qingchunshaonv / wenrounansheng / livelybreezy-female / elegantgentle-female）。
+ * 候选人池因此收敛到 3 个音色，第 4 个留给主持面试官，保证一场 4 人各占一条独立分路。
+ * 额度恢复、换回 stepaudio-2.5-realtime 后可以再扩回 5 个（见 docs/live-verification.md）。
+ */
 export const STEPFUN_VOICE_IDS: Record<string, string> = {
-  voice_01: 'zhengpaiqingnian',   // 正派青年：激情感染力、说服力（科技远见者/加密先锋/运营总监）
-  voice_02: 'shenchennanyin',     // 深沉男音：稳健权威（产品传奇/价值投资者/技术面试官）
-  voice_03: 'shuangkuainansheng', // 爽快男声：利落务实（供应链大师/行业专家）
-  voice_04: 'ganliannvsheng',     // 干练女声：高压快节奏（投行分析师/品牌总监/招聘经理）
-  voice_05: 'zhixingjiejie',      // 知性姐姐：结构化专业（战略顾问）
+  voice_01: 'wenrounansheng',       // 温柔男声：稳健、有分量（男性角色）
+  voice_02: 'qingchunshaonv',       // 清纯少女：年轻、亲和（女性角色）
+  voice_03: 'livelybreezy-female',  // 活力轻快：节奏快、有冲劲（女性角色）
+  voice_04: 'elegantgentle-female', // 气质温婉：克制、专业（主持专用）
 };
 
 /** 原 3 角色性格文案（从早期常量资产迁移，作为角色卡 legacy 字段保留） */
@@ -60,7 +66,7 @@ export const ROLE_CARDS: RoleCard[] = [
       leadership_tendency: 0.6,
       conflict_level: 'medium',
     },
-    voice: { provider: 'stepfun', voice_id: STEPFUN_VOICE_IDS.voice_02, rate: 0.95, emotion_default: 'neutral' },
+    voice: { provider: 'stepfun', voice_id: STEPFUN_VOICE_IDS.voice_01, rate: 0.95, emotion_default: 'neutral' },
     avatar: { preset_id: 'legend_01', emotion_set: ['neutral', 'serious'] },
     behavior: {
       speak_probability: 0.7,
@@ -82,7 +88,7 @@ export const ROLE_CARDS: RoleCard[] = [
       leadership_tendency: 0.5,
       conflict_level: 'low',
     },
-    voice: { provider: 'stepfun', voice_id: STEPFUN_VOICE_IDS.voice_03, rate: 1.0, emotion_default: 'neutral' },
+    voice: { provider: 'stepfun', voice_id: STEPFUN_VOICE_IDS.voice_01, rate: 1.0, emotion_default: 'neutral' },
     avatar: { preset_id: 'master_01', emotion_set: ['neutral', 'positive'] },
     behavior: {
       speak_probability: 0.65,
@@ -126,7 +132,7 @@ export const ROLE_CARDS: RoleCard[] = [
       leadership_tendency: 0.6,
       conflict_level: 'low',
     },
-    voice: { provider: 'stepfun', voice_id: STEPFUN_VOICE_IDS.voice_02, rate: 0.8, emotion_default: 'serious' },
+    voice: { provider: 'stepfun', voice_id: STEPFUN_VOICE_IDS.voice_01, rate: 0.8, emotion_default: 'serious' },
     avatar: { preset_id: 'investor_01', emotion_set: ['neutral', 'serious'] },
     behavior: {
       speak_probability: 0.6,
@@ -151,7 +157,7 @@ export const ROLE_CARDS: RoleCard[] = [
       legacy_name: '张强',
       legacy_personality: LEGACY_AGGRESSIVE,
     },
-    voice: { provider: 'stepfun', voice_id: STEPFUN_VOICE_IDS.voice_04, rate: 1.25, emotion_default: 'tense' },
+    voice: { provider: 'stepfun', voice_id: STEPFUN_VOICE_IDS.voice_02, rate: 1.25, emotion_default: 'tense' },
     avatar: { preset_id: 'analyst_01', emotion_set: ['neutral', 'tense', 'serious'] },
     behavior: {
       speak_probability: 0.85,
@@ -176,7 +182,7 @@ export const ROLE_CARDS: RoleCard[] = [
       legacy_name: '李雅',
       legacy_personality: LEGACY_STRUCTURED,
     },
-    voice: { provider: 'stepfun', voice_id: STEPFUN_VOICE_IDS.voice_05, rate: 1.0, emotion_default: 'neutral' },
+    voice: { provider: 'stepfun', voice_id: STEPFUN_VOICE_IDS.voice_03, rate: 1.0, emotion_default: 'neutral' },
     avatar: { preset_id: 'consultant_01', emotion_set: ['neutral', 'positive', 'serious'] },
     behavior: {
       speak_probability: 0.75,
@@ -198,7 +204,7 @@ export const ROLE_CARDS: RoleCard[] = [
       leadership_tendency: 0.5,
       conflict_level: 'low',
     },
-    voice: { provider: 'stepfun', voice_id: STEPFUN_VOICE_IDS.voice_04, rate: 1.0, emotion_default: 'positive' },
+    voice: { provider: 'stepfun', voice_id: STEPFUN_VOICE_IDS.voice_02, rate: 1.0, emotion_default: 'positive' },
     avatar: { preset_id: 'brand_01', emotion_set: ['neutral', 'positive'] },
     behavior: {
       speak_probability: 0.7,
@@ -223,7 +229,7 @@ export const ROLE_CARDS: RoleCard[] = [
       legacy_name: '王敏',
       legacy_personality: LEGACY_DETAIL,
     },
-    voice: { provider: 'stepfun', voice_id: STEPFUN_VOICE_IDS.voice_03, rate: 1.0, emotion_default: 'neutral' },
+    voice: { provider: 'stepfun', voice_id: STEPFUN_VOICE_IDS.voice_01, rate: 1.0, emotion_default: 'neutral' },
     avatar: { preset_id: 'ops_01', emotion_set: ['neutral', 'serious'] },
     behavior: {
       speak_probability: 0.65,
@@ -245,7 +251,7 @@ export const ROLE_CARDS: RoleCard[] = [
       leadership_tendency: 0.5,
       conflict_level: 'low',
     },
-    voice: { provider: 'stepfun', voice_id: STEPFUN_VOICE_IDS.voice_05, rate: 0.9, emotion_default: 'neutral' },
+    voice: { provider: 'stepfun', voice_id: STEPFUN_VOICE_IDS.voice_03, rate: 0.9, emotion_default: 'neutral' },
     avatar: { preset_id: 'expert_01', emotion_set: ['neutral', 'serious'] },
     behavior: {
       speak_probability: 0.6,
@@ -267,7 +273,7 @@ export const ROLE_CARDS: RoleCard[] = [
       leadership_tendency: 0.6,
       conflict_level: 'low',
     },
-    voice: { provider: 'stepfun', voice_id: STEPFUN_VOICE_IDS.voice_04, rate: 1.0, emotion_default: 'positive' },
+    voice: { provider: 'stepfun', voice_id: STEPFUN_VOICE_IDS.voice_02, rate: 1.0, emotion_default: 'positive' },
     avatar: { preset_id: 'hr_01', emotion_set: ['neutral', 'positive'] },
     behavior: {
       speak_probability: 0.7,
@@ -289,7 +295,7 @@ export const ROLE_CARDS: RoleCard[] = [
       leadership_tendency: 0.6,
       conflict_level: 'medium',
     },
-    voice: { provider: 'stepfun', voice_id: STEPFUN_VOICE_IDS.voice_02, rate: 1.05, emotion_default: 'serious' },
+    voice: { provider: 'stepfun', voice_id: STEPFUN_VOICE_IDS.voice_01, rate: 1.05, emotion_default: 'serious' },
     avatar: { preset_id: 'tech_01', emotion_set: ['neutral', 'serious', 'tense'] },
     behavior: {
       speak_probability: 0.8,
@@ -351,12 +357,11 @@ const EDUCATION_COMBOS: CandidateBackground['education'][][] = [
   ['本科', '博士', '硕士'],
 ];
 
-/** 候选人可用音色（主持面试官保留 voice_05，保证每人独立音色） */
+/** 候选人可用音色（主持面试官保留 voice_04，保证每人独立音色） */
 const CANDIDATE_VOICES = [
   STEPFUN_VOICE_IDS.voice_01,
   STEPFUN_VOICE_IDS.voice_02,
   STEPFUN_VOICE_IDS.voice_03,
-  STEPFUN_VOICE_IDS.voice_04,
 ];
 
 /**
