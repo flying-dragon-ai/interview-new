@@ -18,6 +18,7 @@
  */
 
 import { base64ToInt16Array, int16ArrayToBase64 } from './binary.ts';
+import { downsampleToPcm16 } from './audioPcm.ts';
 import { EchoSuppressor, type EchoSuppressorOptions } from './echoSuppressor.ts';
 import { RealtimePlayback } from './realtimePlayback.ts';
 
@@ -75,7 +76,12 @@ export interface RealtimeClientOptions {
   tokenUrl?: string;
   fetchFn?: typeof fetch;
   wsFactory?: (url: string) => WsLike;
-  micFactory?: (onFrame: (pcm16Base64: string) => void) => Promise<MicHandle>;
+  /**
+   * 麦克风管线工厂。onFrame 的第二个参数是同一帧的 Int16 采样：
+   * 默认管线本来就有它，传下来可以省掉回声抑制里的一次 base64 解码。
+   * 测试注入的工厂可以只传 base64，解码会按需回退。
+   */
+  micFactory?: (onFrame: (pcm16Base64: string, pcm16?: Int16Array) => void) => Promise<MicHandle>;
   /** AI 台词播报指令（session.update instructions；缺省为逐字播报指令） */
   instructions?: string;
   /** 连接角色。缺省 duplex，保持单连接行为。 */
@@ -619,13 +625,13 @@ export class RealtimeClient {
     this.micStarting = true;
     try {
       const micFactory = this.opts.micFactory ?? defaultMicFactory;
-      const handle = await micFactory((pcm16Base64) => {
+      const handle = await micFactory((pcm16Base64, pcm16) => {
         if (this.muted || this._state !== 'open') return;
         // 全双工回声抑制：AI 正在出声时，麦克风收到的基本是自己的声音。
         // 残余回声一旦上行，server_vad 会判成用户开口 → response.cancel → AI 打断自己。
         // 判决为回声就整帧丢弃（服务端看到的是静音），真抢话（双讲）照旧放行。
         const playing = this.opts.echoReference ? this.opts.echoReference() : this.playback.playing;
-        const verdict = this.echo.process(base64ToInt16Array(pcm16Base64), playing);
+        const verdict = this.echo.process(pcm16 ?? base64ToInt16Array(pcm16Base64), playing);
         if (verdict === 'echo') return;
         this.sendJson({ type: 'input_audio_buffer.append', audio: pcm16Base64 });
       });
@@ -688,7 +694,9 @@ function defaultWsUrl(token: string, port?: number): string {
  * 默认麦克风管线：getUserMedia(AEC/NS/AGC 必须开) → AudioContext → 降采样 24kHz Int16 → base64
  * AudioWorklet 优先、ScriptProcessor 兜底（iOS Safari 兼容）
  */
-async function defaultMicFactory(onFrame: (pcm16Base64: string) => void): Promise<MicHandle> {
+async function defaultMicFactory(
+  onFrame: (pcm16Base64: string, pcm16?: Int16Array) => void
+): Promise<MicHandle> {
   const stream = await navigator.mediaDevices.getUserMedia({
     audio: {
       // 全双工的前提：AEC 必须开。noiseSuppression / autoGainControl 一起开，
@@ -710,7 +718,7 @@ async function defaultMicFactory(onFrame: (pcm16Base64: string) => void): Promis
   const source = ctx.createMediaStreamSource(stream);
   const emit = (input: Float32Array) => {
     const pcm16 = downsampleToPcm16(input, ctx.sampleRate, REALTIME_INPUT_SAMPLE_RATE);
-    onFrame(int16ArrayToBase64(pcm16));
+    onFrame(int16ArrayToBase64(pcm16), pcm16);
   };
 
   // AudioWorklet 优先（采集/聚合在音频线程，不与 250ms tick + 视觉帧泵抢主线程）；
@@ -778,29 +786,5 @@ class MicTapProcessor extends AudioWorkletProcessor {
 registerProcessor('mic-tap', MicTapProcessor);
 `;
 
-/** 线性插值降采样 → Int16（单声道） */
-function downsampleToPcm16(input: Float32Array, fromRate: number, toRate: number): Int16Array {
-  if (fromRate === toRate) {
-    const out = new Int16Array(input.length);
-    for (let i = 0; i < input.length; i++) out[i] = floatTo16(input[i]);
-    return out;
-  }
-  const ratio = fromRate / toRate;
-  const outLen = Math.floor(input.length / ratio);
-  const out = new Int16Array(outLen);
-  for (let i = 0; i < outLen; i++) {
-    const pos = i * ratio;
-    const idx = Math.floor(pos);
-    const frac = pos - idx;
-    const a = input[idx] ?? 0;
-    const b = input[idx + 1] ?? a;
-    out[i] = floatTo16(a + (b - a) * frac);
-  }
-  return out;
-}
 
-function floatTo16(v: number): number {
-  const clamped = Math.max(-1, Math.min(1, v));
-  return clamped < 0 ? clamped * 0x8000 : clamped * 0x7fff;
-}
 

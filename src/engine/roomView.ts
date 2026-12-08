@@ -14,6 +14,10 @@ export interface RoomPhaseView {
   label: string;
   index: number;
   total: number;
+  /** 阶段起点（墙钟毫秒）。倒计时组件用它 + now 自己算剩余时间，不依赖父级重渲。 */
+  startedAt: number;
+  /** 阶段总时长（毫秒） */
+  durationMs: number;
   remainingMs: number;
   progress: number;
   description: string;
@@ -77,6 +81,8 @@ export function buildRoomView(input: RoomViewInput): RoomView {
       label: def.label,
       index: Math.min(input.phaseState.phaseIndex, defs.length - 1),
       total: defs.length,
+      startedAt: input.phaseState.phaseStartedAt,
+      durationMs: def.durationMs,
       remainingMs: phaseRemainingMs(input.phaseState, input.now, input.format, input.phaseConfig),
       progress: phaseProgress(input.phaseState, input.now, input.format, input.phaseConfig),
       description: def.description,

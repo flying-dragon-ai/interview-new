@@ -4,6 +4,7 @@ import type { SpeakingRight } from '../engine/speakingRight';
 import type { TrajectoryState } from '../engine/trajectory';
 import { INPUT_MODE_HINTS, INPUT_MODE_LABELS, type InputMode } from '../engine/inputMode';
 import { formatCountdown } from '../engine/phaseEngine';
+import { phaseClock, useRoomNow } from './roomClock';
 
 /**
  * 面试房间（PRD 4. 面试房间通用能力）
@@ -65,11 +66,13 @@ export interface InterviewRoomProps {
   onSkipAiIntro?: () => void;
 }
 
-const CountdownRing: React.FC<{ remainingMs: number; progress: number; label: string }> = ({
-  remainingMs,
-  progress,
+const CountdownRing: React.FC<{ startedAt: number; durationMs: number; label: string }> = ({
+  startedAt,
+  durationMs,
   label,
 }) => {
+  const now = useRoomNow();
+  const { remainingMs, progress } = phaseClock(startedAt, durationMs, now);
   const r = 26;
   const c = 2 * Math.PI * r;
   const offset = c * (1 - Math.max(0, Math.min(1, progress)));
@@ -145,7 +148,38 @@ const Bubble: React.FC<{ msg: Message; streaming: boolean }> = React.memo(({ msg
   );
 });
 
-const InterviewRoom: React.FC<InterviewRoomProps> = (props) => {
+/**
+ * 阶段进度条：自己读时钟。
+ * 抽成独立组件后，每秒只有它和 CountdownRing 重渲，房间其余部分被 memo 挡住。
+ */
+const PhaseProgressBar: React.FC<{ startedAt: number; durationMs: number }> = ({ startedAt, durationMs }) => {
+  const now = useRoomNow();
+  const { progress } = phaseClock(startedAt, durationMs, now);
+  return (
+    <div
+      className="mt-1 h-1.5 w-full max-w-40 rounded-full bg-subtle overflow-hidden"
+      data-testid="phase-progress"
+    >
+      <div className="h-full bg-ink" style={{ width: `${Math.round(progress * 100)}%` }} />
+    </div>
+  );
+};
+
+/** 审题倒计时：同样自己读时钟 */
+const ReadingCountdown: React.FC<{ startedAt: number; durationMs: number }> = ({ startedAt, durationMs }) => {
+  const now = useRoomNow();
+  const { remainingMs } = phaseClock(startedAt, durationMs, now);
+  return <time aria-label="审题剩余时间">{formatCountdown(remainingMs)}</time>;
+};
+/**
+ * 房间主体。
+ *
+ * React.memo 的前提：phase 里不再带每秒变化的 remainingMs/progress ——
+ * 倒计时由 CountdownRing / PhaseProgressBar / ReadingCountdown 自己读时钟。
+ * 这样每秒的时钟更新只重渲这三个小组件，整棵房间树（字幕、侧边栏、工具条、
+ * 角色卡）保持不动。context 更新会穿透 memo 直接通知它们，不需要父级重渲。
+ */
+const InterviewRoom: React.FC<InterviewRoomProps> = React.memo((props) => {
   const {
     format, phase, topic, keyPoints, messages, roles, interviewers,
     speakingRight, inputMode, thinking, streaming,
@@ -187,12 +221,7 @@ const InterviewRoom: React.FC<InterviewRoomProps> = (props) => {
               第 {phase.index + 1}/{phase.total} 阶段
             </span>
           </div>
-          <div
-            className="mt-1 h-1.5 w-full max-w-40 rounded-full bg-subtle overflow-hidden"
-            data-testid="phase-progress"
-          >
-            <div className="h-full bg-ink" style={{ width: `${Math.round(phase.progress * 100)}%` }} />
-          </div>
+          <PhaseProgressBar startedAt={phase.startedAt} durationMs={phase.durationMs} />
         </div>
         <div className="flex items-center gap-1.5 md:gap-2 shrink-0">
           <button
@@ -210,7 +239,7 @@ const InterviewRoom: React.FC<InterviewRoomProps> = (props) => {
           >
             题目/角色
           </button>
-          <CountdownRing remainingMs={phase.remainingMs} progress={phase.progress} label={phase.label} />
+          <CountdownRing startedAt={phase.startedAt} durationMs={phase.durationMs} label={phase.label} />
           <button
             type="button"
             onClick={onEnd}
@@ -271,7 +300,7 @@ const InterviewRoom: React.FC<InterviewRoomProps> = (props) => {
         {format === 'lgd' && phase.id === 'READING' && (
           <section className="reading-overlay" aria-label="审题" data-testid="reading-topic">
             <div className="reading-card">
-              <div className="reading-top"><span>审题</span><time aria-label="审题剩余时间">{formatCountdown(phase.remainingMs)}</time></div>
+              <div className="reading-top"><span>审题</span><ReadingCountdown startedAt={phase.startedAt} durationMs={phase.durationMs} /></div>
               <h2>本场讨论题目</h2><p className="reading-question">{topic}</p>
               <p className="reading-note">请先阅读题目，倒计时结束后自动进入自我介绍；也可手动关闭审题。</p>
               <button
@@ -445,6 +474,6 @@ const InterviewRoom: React.FC<InterviewRoomProps> = (props) => {
       </div>
     </div>
   );
-};
+});
 
 export default InterviewRoom;

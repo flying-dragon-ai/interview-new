@@ -144,9 +144,17 @@ func (f *ThinkStreamFilter) drain() string {
 }
 
 // Push 追加增量，返回本次可见文本。
+//
+// 快路径：不在思考块里、没有待拼接的半截标签、增量里也不含 '<' 时，
+// 这段文本不可能开启或闭合思考块，直接透传即可。
+// 这是绝大多数情况（模型输出里 '<' 极少出现），省掉一次 buffer 拷贝
+// 和两次 strings.Builder 分配。一场群面 2000 个增量，摊下来是实打实的收益。
 func (f *ThinkStreamFilter) Push(delta string) string {
 	if delta == "" {
 		return ""
+	}
+	if !f.inThink && f.buf.Len() == 0 && strings.IndexByte(delta, '<') < 0 {
+		return f.emit(delta)
 	}
 	f.buf.WriteString(delta)
 	return f.emit(f.drain())

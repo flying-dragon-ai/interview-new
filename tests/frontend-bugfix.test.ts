@@ -67,9 +67,14 @@ test('DeviceCheck：权限超时走 withPermissionTimeout（迟到流回收）',
 
 test('RoomStage：倒计时由 1s ticker 驱动（墙钟派生值不再冻结）', () => {
   const stage = read('src/components/RoomStage.tsx');
+  const clock = read('src/components/roomClock.tsx');
+  const room = read('src/components/InterviewRoom.tsx');
   assert.ok(/setInterval\(\(\) => setNow\(Date\.now\(\)\), 1000\)/.test(stage), '缺少 1 秒 ticker');
   assert.ok(/clearInterval\(timer\)/.test(stage), 'ticker 未清理');
-  assert.ok(/phaseState: snapshot\.phase,\s*\n\s*now,/.test(stage), 'buildRoomView 未使用 ticker 的 now');
+  // 时钟经 context 下发给倒计时组件：房间主体被 memo 住，只有读时钟的三个组件重渲。
+  assert.ok(/<RoomClockProvider value=\{now\}>/.test(stage), 'ticker 的 now 未下发给房间');
+  assert.ok(/useRoomNow/.test(clock), '缺少时钟 context');
+  assert.ok(/useRoomNow\(\)/.test(room), '倒计时组件未读时钟');
   assert.ok(!/now: Date\.now\(\),/.test(stage), '不得回退为渲染期一次性取值');
 });
 
@@ -140,5 +145,5 @@ test('InterviewRoom：审题卡片提供手动关闭按钮并接到 controller.s
   const room = read('src/components/InterviewRoom.tsx');
   const stage = read('src/components/RoomStage.tsx');
   assert.ok(/data-testid="reading-close"/.test(room), '审题卡片缺少手动关闭按钮');
-  assert.ok(/onSkipReading=\{\(\) => controller\.skipReading\(\)\}/.test(stage), '关闭按钮未接到 controller');
+  assert.ok(/onSkipReading: \(\) => controller\.skipReading\(\)/.test(stage), '关闭按钮未接到 controller');
 });

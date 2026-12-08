@@ -1,7 +1,8 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { GameEvent, InterviewFormat, InterviewerCard, Message, RoleCard, SimulationState, VisualFeatureRow } from '../types';
 import { useSession } from '../session/useSession';
 import { buildRoomView } from '../engine/roomView';
+import { RoomClockProvider } from './roomClock';
 import { effectiveInputMode, type InputMode } from '../engine/inputMode';
 import InterviewRoom from './InterviewRoom';
 
@@ -102,7 +103,7 @@ const RoomStage: React.FC<RoomStageProps> = ({
     webSpeech: snapshot.caps?.hasWebSpeech ?? false,
   });
 
-  const handleVoiceInput = async () => {
+  const handleVoiceInput = useCallback(async () => {
     if (realtimeActive) {
       controller.bargeIn();
       return;
@@ -128,46 +129,87 @@ const RoomStage: React.FC<RoomStageProps> = ({
         controller.sendUserSpeech(final);
       }
     );
-  };
+  }, [controller, listening, mode, realtimeActive]);
 
-  const view = buildRoomView({
-    format,
-    phaseState: snapshot.phase,
-    now,
-    topic: state.topic,
-    keyPoints,
-    messages: snapshot.messages,
-    roles,
-    interviewers,
-    speakingCharId: snapshot.speakingCharId,
-    thinking: snapshot.isGenerating && !snapshot.streamingText,
-    streaming: Boolean(snapshot.streamingText),
-    inputMode: mode,
-    degraded: snapshot.degraded ? degradedReason ?? '语音服务异常，已切换为文字输入' : degradedReason ?? null,
-    muted: !snapshot.micOn,
-    cameraOn: snapshot.cameraOn,
-    textInputOpen,
-    canSkipAiIntro: format === 'lgd' && snapshot.phase.phaseIndex === 1,
-  });
+  /**
+   * 交给 InterviewRoom 的回调必须引用稳定，否则 React.memo 每次都判定 props 变了。
+   * controller 挂在 ref 上不随渲染变化，这里按需重建即可。
+   */
+  const actions = useMemo(
+    () => ({
+      onSend: (text: string) => controller.sendTextMessage(text),
+      onBargeIn: () => controller.bargeIn(),
+      onVoiceInput: () => void handleVoiceInput(),
+      onTyping: () => controller.noteUserActivity(),
+      onToggleMute: () => controller.toggleMic(),
+      onToggleCamera: () => controller.toggleCamera(),
+      onToggleTextInput: () => setTextInputOpen((v) => !v),
+      onEnd: () => void controller.finishSession(),
+      onViewTopic: () => setTopicOpen(true),
+      onSkipAiIntro: () => controller.skipAiIntro(),
+      onSkipReading: () => controller.skipReading(),
+    }),
+    [controller, handleVoiceInput]
+  );
+
+  /**
+   * 视图派生只在「内容真的变了」时重算。
+   *
+   * now 不参与依赖：倒计时由 CountdownRing / PhaseProgressBar 自己读时钟。
+   * 这里传 phaseStartedAt 只是为了让 buildRoomView 的 remainingMs/progress
+   * 字段有个确定值（等于满时长 / 0），UI 不消费它们。
+   */
+  const view = useMemo(
+    () =>
+      buildRoomView({
+        format,
+        phaseState: snapshot.phase,
+        now: snapshot.phase.phaseStartedAt,
+        topic: state.topic,
+        keyPoints,
+        messages: snapshot.messages,
+        roles,
+        interviewers,
+        speakingCharId: snapshot.speakingCharId,
+        thinking: snapshot.isGenerating && !snapshot.streamingText,
+        streaming: Boolean(snapshot.streamingText),
+        inputMode: mode,
+        degraded: snapshot.degraded ? degradedReason ?? '语音服务异常，已切换为文字输入' : degradedReason ?? null,
+        muted: !snapshot.micOn,
+        cameraOn: snapshot.cameraOn,
+        textInputOpen,
+        canSkipAiIntro: format === 'lgd' && snapshot.phase.phaseIndex === 1,
+      }),
+    [
+      format,
+      snapshot.phase,
+      state.topic,
+      keyPoints,
+      snapshot.messages,
+      roles,
+      interviewers,
+      snapshot.speakingCharId,
+      snapshot.isGenerating,
+      snapshot.streamingText,
+      mode,
+      snapshot.degraded,
+      degradedReason,
+      snapshot.micOn,
+      snapshot.cameraOn,
+      textInputOpen,
+    ]
+  );
 
   return (
     <>
-      <InterviewRoom
-        {...view}
-        onSend={(text) => controller.sendTextMessage(text)}
-        onBargeIn={() => controller.bargeIn()}
-        onVoiceInput={() => void handleVoiceInput()}
-        onTyping={() => controller.noteUserActivity()}
-        onToggleMute={() => controller.toggleMic()}
-        onToggleCamera={() => controller.toggleCamera()}
-        onToggleTextInput={() => setTextInputOpen((v) => !v)}
-        listening={listening}
-        partialText={partial}
-        onEnd={() => void controller.finishSession()}
-        onViewTopic={() => setTopicOpen(true)}
-        onSkipAiIntro={() => controller.skipAiIntro()}
-        onSkipReading={() => controller.skipReading()}
-      />
+      <RoomClockProvider value={now}>
+        <InterviewRoom
+          {...view}
+          {...actions}
+          listening={listening}
+          partialText={partial}
+        />
+      </RoomClockProvider>
       {topicOpen && (
         <div className="glass-modal-backdrop" onClick={() => setTopicOpen(false)} role="presentation">
           <div className="glass-modal max-w-lg w-full p-6" onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true">
