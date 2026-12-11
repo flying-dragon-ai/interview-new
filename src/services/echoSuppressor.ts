@@ -63,15 +63,21 @@ const DEFAULTS = {
   bootstrapFrames: 3,
 };
 
-/** Int16 PCM 的 RMS（0..1） */
+/**
+ * Int16 PCM 的 RMS（0..1）
+ *
+ * 先在整数域累加平方再统一除以 32768：省掉每样本一次浮点除法。
+ * 1024 个样本的平方和最大 1.1e12，远在 2^53 以内，整数累加不丢精度。
+ */
 export function frameRms(pcm: Int16Array): number {
-  if (pcm.length === 0) return 0;
+  const n = pcm.length;
+  if (n === 0) return 0;
   let sum = 0;
-  for (let i = 0; i < pcm.length; i += 1) {
-    const v = pcm[i] / 32768;
+  for (let i = 0; i < n; i += 1) {
+    const v = pcm[i];
     sum += v * v;
   }
-  return Math.sqrt(sum / pcm.length);
+  return Math.sqrt(sum / n) / 32768;
 }
 
 export class EchoSuppressor {
