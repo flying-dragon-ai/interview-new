@@ -16,8 +16,13 @@
 	# caddy 匹配不到站点 → TLS 握手失败。default_sni 让这种情况落到 8443 的证书上。
 	default_sni groupinterview.online
 
+	# HTTP/3 保持开启，但**必须**在 ECS 安全组放行 UDP 443（sg-uf676mpkji72rbjwwfvj
+	# 的 https-quic-h3 规则）。2026-12 排查：规则缺失时 Caddy 照样发
+	# Alt-Svc: h3=":443"; ma=2592000，浏览器先试 QUIC、等 10 秒超时再回落，
+	# Firefox 的 WebSocket 升级会因此直接失败。改安全组前先确认这条规则还在。
+
 	# 同源 443 的 WebSocket 升级在部分 Firefox / 网络组合下会被重置（1006）。
-	# 8443 只提供 HTTP/1.1，作为 /api/realtime 的备用入口；443 继续 H2/H3。
+	# 8443 只提供 HTTP/1.1，作为 /api/realtime 的备用入口。
 	# Caddy 不需要开 h2 extended CONNECT：Firefox 在未通告 SETTINGS_ENABLE_CONNECT_PROTOCOL
 	# 时会自动退回 HTTP/1.1；反过来开启反而会让它把 Upgrade 发进 h2 流而失败。
 	servers :8443 {

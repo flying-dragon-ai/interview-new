@@ -11,7 +11,9 @@ export const has = (rel) => existsSync(join(ROOT, rel));
 /** 渲染真实组件为静态 HTML（真实行为断言，不是源码 grep） */
 export function render(Component, props = {}) {
   const C = Component?.default ?? Component;
-  assert.equal(typeof C, 'function', '组件不是可渲染的函数组件');
+  // React.memo / forwardRef 返回的是带 $$typeof 的对象，不是函数——同样可渲染
+  const renderable = typeof C === 'function' || (C !== null && typeof C === 'object' && Boolean(C.$$typeof));
+  assert.ok(renderable, '组件不是可渲染的函数组件');
   return renderToStaticMarkup(React.createElement(C, props));
 }
 

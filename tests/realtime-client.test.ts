@@ -406,6 +406,29 @@ test('初始建连失败：有备用 WS 地址时先换端口重试，成功后�
   h.client.dispose();
 });
 
+test('握手超时：代理挂住 upgrade 时主动断开，切备用地址', async () => {
+  const fallback = 'wss://backup.example/api/realtime?token=t.token.sig';
+  const h = await makeClient({ handshakeTimeoutMs: 20, initialRetryDelaysMs: [1], wsFallbackUrl: fallback });
+  h.client.start();
+  assert.equal(h.sockets.length, 1);
+  assert.equal(h.sockets[0].closed, false);
+
+  // 不 open：模拟中间盒接受 TCP 却永远不完成 upgrade
+  await sleep(40);
+  assert.equal(h.sockets[0].closed, true, '握手超时必须主动关闭，否则会话永远卡在 connecting');
+
+  // 浏览器里 close() 会触发 onclose；MockWs 不自动触发，这里手动补上
+  h.sockets[0].drop();
+  await sleep(20);
+  assert.equal(h.sockets.length, 2, '超时后应切到备用地址');
+  assert.equal(h.urls[1], fallback);
+
+  h.sockets[1].open();
+  await sleep(5);
+  assert.equal(h.client.state, 'open');
+  h.client.dispose();
+});
+
 test('上游 error 事件：response.cancel 噪音吞掉；server_error 上抛 onError', async () => {
   const h = await makeClient();
   h.client.start();

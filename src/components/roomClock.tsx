@@ -16,7 +16,9 @@ export const RoomClockProvider = RoomClockContext.Provider;
 
 /** 当前墙钟（毫秒）。未提供 Provider 时返回 0，组件按「刚开始」渲染。 */
 export function useRoomNow(): number {
-  return React.useContext(RoomClockContext);
+  const now = React.useContext(RoomClockContext);
+  // 没有 Provider（SSR / 单测 / 静态渲染）时退回墙钟：按 0 算会把倒计时算成负数
+  return now === 0 ? Date.now() : now;
 }
 
 /** 由阶段起点与时长算出剩余毫秒与进度 0-1 */

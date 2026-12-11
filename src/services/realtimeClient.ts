@@ -100,6 +100,8 @@ export interface RealtimeClientOptions {
    * 默认 [400,1000,2000]（最多 4 次握手，约 3.4s）。
    */
   initialRetryDelaysMs?: number[];
+  /** 握手超时（默认 8000ms）；代理挂住 upgrade 时靠它触发备用地址与降级 */
+  handshakeTimeoutMs?: number;
   now?: () => number;
   /**
    * 全双工回声抑制（应用层 AEC 兜底）。缺省按默认阈值新建一个；
@@ -160,6 +162,13 @@ export const DEFAULT_EAR_INSTRUCTIONS =
  */
 export const DEFAULT_VAD_THRESHOLD = 1200;
 
+/**
+ * 握手超时：超过这个时间还没 open 就主动断开。
+ * 代理 / 中间盒可能接受 TCP 却永远不完成 upgrade，浏览器不会自己超时——
+ * 不设这个上限，会话会卡在 connecting，备用地址和降级链路都轮不到。
+ */
+export const DEFAULT_HANDSHAKE_TIMEOUT_MS = 8000;
+
 interface ResolvedOptions extends RealtimeClientOptions {
   events: RealtimeEvents;
   confirmWindowMs: number;
@@ -171,6 +180,8 @@ interface ResolvedOptions extends RealtimeClientOptions {
   fallbackUrl: string | null;
   /** 初始建连失败的重试间隔；耗尽即降级 */
   initialRetryDelaysMs: number[];
+  /** 握手超时；到点主动 close，交给重试 / 备用地址 / 降级 */
+  handshakeTimeoutMs: number;
   model: string;
 }
 
@@ -256,6 +267,7 @@ export class RealtimeClient {
       cooldownMs: opts.cooldownMs ?? 800,
       reconnectDelaysMs: opts.reconnectDelaysMs ?? [500, 1000, 2000],
       initialRetryDelaysMs: opts.initialRetryDelaysMs ?? [400, 1000, 2000],
+      handshakeTimeoutMs: opts.handshakeTimeoutMs ?? DEFAULT_HANDSHAKE_TIMEOUT_MS,
       fallbackUrl: opts.fallbackUrl ?? null,
       now: opts.now ?? Date.now,
     };
@@ -385,7 +397,20 @@ export class RealtimeClient {
     const ws = (this.opts.wsFactory ?? ((target: string) => new WebSocket(target) as unknown as WsLike))(url);
     this.ws = ws;
 
+    // 握手超时：代理 / 中间盒可能接受 TCP 却永远不完成 upgrade，浏览器不会自己超时。
+    // 到点主动 close，走正常的 onclose → 备用地址 → 降级链路。
+    const handshakeTimer = setTimeout(() => {
+      if (this.ws === ws && this._state === 'connecting') {
+        try {
+          ws.close();
+        } catch {
+          // 忽略
+        }
+      }
+    }, this.opts.handshakeTimeoutMs);
+
     ws.onopen = () => {
+      clearTimeout(handshakeTimer);
       // 旧连接迟到的 open 不得接管当前会话（stop→start 后两个 socket 会短暂并存）
       if (this.ws !== ws || this.disposed || this.intentionalClose) {
         try {
@@ -427,6 +452,7 @@ export class RealtimeClient {
     };
 
     ws.onclose = (ev) => {
+      clearTimeout(handshakeTimer);
       // 旧连接迟到的 close 不得停掉新连接的麦克风，也不得再触发一次重连
       if (this.ws !== ws) return;
       this.stopMic();
